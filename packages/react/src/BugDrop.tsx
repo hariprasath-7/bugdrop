@@ -26,7 +26,7 @@ import {
   type ConsoleErrorEntry,
   type EnvironmentInfo,
   type ScreenshotItem,
-} from '@bugdrop/core';
+} from '@bugdrop-js/core';
 import { AnnotationEditor } from './AnnotationEditor';
 import { AreaSelector } from './AreaSelector';
 import { ShadowPortal } from './ShadowPortal';

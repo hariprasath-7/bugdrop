@@ -26,12 +26,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-      - name: Publish @bugdrop/core
-        run: npm publish -w @bugdrop/core --provenance --access public
+      - name: Publish @bugdrop-js/core
+        run: npm publish -w @bugdrop-js/core --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Publish @bugdrop/react
-        run: npm publish -w @bugdrop/react --provenance --access public
+      - name: Publish @bugdrop-js/react
+        run: npm publish -w @bugdrop-js/react --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -9,8 +9,8 @@
     "examples/*"
   ],
   "scripts": {
-    "build": "npm run build -w @bugdrop/core && npm run build -w @bugdrop/react",
-    "typecheck": "npm run typecheck -w @bugdrop/core && npm run typecheck -w @bugdrop/react",
+    "build": "npm run build -w @bugdrop-js/core && npm run build -w @bugdrop-js/react",
+    "typecheck": "npm run typecheck -w @bugdrop-js/core && npm run typecheck -w @bugdrop-js/react",
     "test": "vitest run",
     "test:watch": "vitest",
     "dev:example": "npm run dev -w bugdrop-example-vite-react"

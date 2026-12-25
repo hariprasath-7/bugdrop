@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BUGDROP_SHADOW_CSS, type BugDropTheme } from '@bugdrop/core';
+import { BUGDROP_SHADOW_CSS, type BugDropTheme } from '@bugdrop-js/core';
 
 interface ShadowPortalProps {
   theme: BugDropTheme;

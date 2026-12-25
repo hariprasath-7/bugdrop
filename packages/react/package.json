@@ -1,7 +1,7 @@
 {
-  "name": "@bugdrop/react",
+  "name": "@bugdrop-js/react",
   "version": "0.1.0",
-  "description": "React & Next.js embeddable bug-reporting widget powered by @bugdrop/core.",
+  "description": "React & Next.js embeddable bug-reporting widget powered by @bugdrop-js/core.",
   "license": "MIT",
   "author": "Hariprasath",
   "homepage": "https://github.com/hariprasath-7/bugdrop#readme",
@@ -36,7 +36,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bugdrop/core": "*"
+    "@bugdrop-js/core": "^0.1.0"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

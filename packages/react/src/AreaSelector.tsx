@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { normalizeRect, type Point } from '@bugdrop/core';
+import { normalizeRect, type Point } from '@bugdrop-js/core';
 
 interface AreaSelectorProps {
   onSelect: (rect: { x: number; y: number; width: number; height: number }) => void;

@@ -4,14 +4,14 @@ A lightweight, Shadow DOM-isolated bug-reporting widget that sends user reports,
 
 ## Packages
 
-- `@bugdrop/core` — Framework-independent SDK (API client, diagnostics ring buffer, `modern-screenshot` + `getDisplayMedia` capture, resize/compression, canvas annotation engine).
-- `@bugdrop/react` — SSR-safe React 18+ / Next.js (`'use client'`) widget with floating button, `Alt+Shift+B` shortcut, area selector, and built-in annotation editor (box, arrow, draw, blur/redact, text, crop).
+- `@bugdrop-js/core` — Framework-independent SDK (API client, diagnostics ring buffer, `modern-screenshot` + `getDisplayMedia` capture, resize/compression, canvas annotation engine).
+- `@bugdrop-js/react` — SSR-safe React 18+ / Next.js (`'use client'`) widget with floating button, `Alt+Shift+B` shortcut, area selector, and built-in annotation editor (box, arrow, draw, blur/redact, text, crop).
 - `examples/vite-react` — Interactive Vite + React demo app.
 
 ## Install
 
 ```bash
-npm install @bugdrop/react
+npm install @bugdrop-js/react
 ```
 
 *(Until the `@bugdrop` npm organization is published, you can build locally or install from the workspace.)*
@@ -19,7 +19,7 @@ npm install @bugdrop/react
 ## Quick Start
 
 ```tsx
-import { BugDrop } from '@bugdrop/react';
+import { BugDrop } from '@bugdrop-js/react';
 
 export function App() {
   return (
@@ -54,8 +54,8 @@ npm run dev:example
 
 ## Publishing a Release
 
-1. Create the `@bugdrop` organization on npmjs.com (or update the scope in both package manifests).
-2. Add an `NPM_TOKEN` repository secret in GitHub Settings → Secrets and variables → Actions (with publish permission for `@bugdrop/core` and `@bugdrop/react`).
+1. Create the `@bugdrop-js` organization on npmjs.com (or update the scope in both package manifests).
+2. Add an `NPM_TOKEN` repository secret in GitHub Settings → Secrets and variables → Actions (with publish permission for `@bugdrop-js/core` and `@bugdrop-js/react`).
 3. Bump versions in `packages/core/package.json` and `packages/react/package.json`, commit, and push a tag:
    ```bash
    git tag v0.1.0

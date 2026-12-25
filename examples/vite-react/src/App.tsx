@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BugDrop, type BugDropPosition, type BugDropTheme } from '@bugdrop/react';
+import { BugDrop, type BugDropPosition, type BugDropTheme } from '@bugdrop-js/react';
 
 export default function App() {
   const [theme, setTheme] = useState<BugDropTheme>('auto');

@@ -8,4 +8,4 @@ export {
   type BugDropTheme,
   type BugSeverity,
   type ScreenshotItem,
-} from '@bugdrop/core';
+} from '@bugdrop-js/core';

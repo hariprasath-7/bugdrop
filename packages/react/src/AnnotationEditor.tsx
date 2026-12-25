@@ -11,7 +11,7 @@ import {
   type AnnotationTool,
   type Point,
   type ScreenshotItem,
-} from '@bugdrop/core';
+} from '@bugdrop-js/core';
 
 interface AnnotationEditorProps {
   screenshot: ScreenshotItem;
