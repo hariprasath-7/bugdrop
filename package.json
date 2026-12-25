@@ -1,0 +1,25 @@
+{
+  "name": "bugdrop-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "BugDrop — lightweight embeddable bug-reporting SDK that creates private GitHub issues.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "examples/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @bugdrop/core && npm run build -w @bugdrop/react",
+    "typecheck": "npm run typecheck -w @bugdrop/core && npm run typecheck -w @bugdrop/react",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:example": "npm run dev -w bugdrop-example-vite-react"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "jsdom": "^25.0.1",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "@bugdrop/core",
+  "version": "0.1.0",
+  "description": "Framework-independent core SDK for BugDrop bug reporting.",
+  "license": "MIT",
+  "author": "Hariprasath",
+  "homepage": "https://github.com/hariprasath-7/bugdrop#readme",
+  "bugs": {
+    "url": "https://github.com/hariprasath-7/bugdrop/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hariprasath-7/bugdrop.git",
+    "directory": "packages/core"
+  },
+  "keywords": ["bug-report", "feedback", "github-issues", "screenshot", "sdk"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "modern-screenshot": "^4.5.0"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2"
+  }
+}

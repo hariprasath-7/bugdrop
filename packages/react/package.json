@@ -1,0 +1,54 @@
+{
+  "name": "@bugdrop/react",
+  "version": "0.1.0",
+  "description": "React & Next.js embeddable bug-reporting widget powered by @bugdrop/core.",
+  "license": "MIT",
+  "author": "Hariprasath",
+  "homepage": "https://github.com/hariprasath-7/bugdrop#readme",
+  "bugs": {
+    "url": "https://github.com/hariprasath-7/bugdrop/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hariprasath-7/bugdrop.git",
+    "directory": "packages/react"
+  },
+  "keywords": ["bug-report", "feedback", "react", "nextjs", "github-issues", "screenshot", "widget"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bugdrop/core": "*"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.1.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2"
+  }
+}
