@@ -26,12 +26,35 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-      - name: Publish @bugdrop-js/core
-        run: npm publish -w @bugdrop-js/core --provenance --access public
+      - name: Publish @bugdrop-js/core (if new version)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./packages/core/package.json').version")
+          if npm view "@bugdrop-js/core@$VERSION" version >/dev/null 2>&1; then
+            echo "@bugdrop-js/core@$VERSION is already published — skipping."
+          else
+            npm publish -w @bugdrop-js/core --provenance --access public
+          fi
 
-      - name: Publish @bugdrop-js/react
-        run: npm publish -w @bugdrop-js/react --provenance --access public
+      - name: Publish @bugdrop-js/react (if new version)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./packages/react/package.json').version")
+          if npm view "@bugdrop-js/react@$VERSION" version >/dev/null 2>&1; then
+            echo "@bugdrop-js/react@$VERSION is already published — skipping."
+          else
+            npm publish -w @bugdrop-js/react --provenance --access public
+          fi
+
+      - name: Publish @bugdrop-js/vanilla (if new version)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./packages/vanilla/package.json').version")
+          if npm view "@bugdrop-js/vanilla@$VERSION" version >/dev/null 2>&1; then
+            echo "@bugdrop-js/vanilla@$VERSION is already published — skipping."
+          else
+            npm publish -w @bugdrop-js/vanilla --provenance --access public
+          fi

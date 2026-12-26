@@ -1,0 +1,68 @@
+# @bugdrop-js/vanilla
+
+Zero-framework BugDrop widget for **plain HTML, Vue, Svelte, Angular, WordPress, Webflow, Shopify**, or any website — with full feature parity with `@bugdrop-js/react` inside an isolated **Shadow DOM**.
+
+## Option 1: Single `<script>` Tag (Zero Build Tools)
+
+Paste this right before `</body>`:
+
+```html
+<script
+  src="https://unpkg.com/@bugdrop-js/vanilla/dist/bugdrop.global.js"
+  data-endpoint="https://your-bugdrop-server.vercel.app"
+  data-project-key="my-web-app"
+  data-position="bottom-left"
+  data-theme="auto"
+></script>
+```
+
+### Supported `data-*` Attributes
+
+| Attribute | Default | Description |
+| --- | --- | --- |
+| `data-endpoint` | *(required)* | Base URL of your `bugdrop-server`. |
+| `data-project-key` | *(required)* | Project key configured on `bugdrop-server`. |
+| `data-position` | `bottom-left` | `bottom-left`, `bottom-right`, `left`, or `right`. |
+| `data-theme` | `auto` | `auto`, `light`, or `dark`. |
+| `data-accent-color` | `#4f46e5` | Primary CSS accent color. |
+| `data-button-label` | `Report issue` | Floating pill text. |
+| `data-dialog-title` | `Report an issue` | Modal heading. |
+| `data-dialog-subtitle` | `Help us improve by sharing what happened.` | Modal subheading. |
+| `data-show-severity` | `false` | Set `"true"` to display Severity chips. |
+| `data-show-reference` | `false` | Set `"true"` to show copyable `Ref bd-xxxx` pill on success. |
+| `data-show-branding` | `true` | Set `"false"` to hide *"Powered by BugDrop"*. |
+| `data-draggable` | `true` | Set `"false"` to disable dragging. |
+| `data-collapsible` | `true` | Set `"false"` to disable edge-tab tucking. |
+| `data-keyboard-shortcut` | `true` | Set `"false"` to disable `Alt+Shift+B`. |
+
+You can also call `window.BugDrop.initBugDrop({ ... })` programmatically.
+
+## Option 2: NPM Package (Vue, Svelte, Angular, Vite, etc.)
+
+```bash
+npm install @bugdrop-js/vanilla
+```
+
+```ts
+import { initBugDrop } from '@bugdrop-js/vanilla';
+
+const bugdrop = initBugDrop({
+  endpoint: 'https://your-bugdrop-server.vercel.app',
+  projectKey: 'my-web-app',
+  position: 'bottom-right',
+  theme: 'auto',
+});
+
+// Programmatic control:
+// bugdrop.open();
+// bugdrop.close();
+// bugdrop.destroy();
+```
+
+## Full Documentation
+
+See **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)** and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
+
+## License
+
+MIT © Hariprasath

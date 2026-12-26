@@ -11,8 +11,10 @@ No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → G
 | Package | Purpose |
 | --- | --- |
 | [`@bugdrop-js/react`](./packages/react) | SSR-safe React 18+ / Next.js (`'use client'`) widget with floating button, area selector, annotation editor, and accessible modal. |
+| [`@bugdrop-js/vanilla`](./packages/vanilla) | Zero-framework widget for plain HTML (`<script>` CDN tag), Vue, Svelte, Angular, WordPress, and Webflow. |
 | [`@bugdrop-js/core`](./packages/core) | Framework-independent SDK: API client, diagnostics ring buffer, screenshot capture & compression, canvas annotation engine, and Shadow DOM CSS. |
-| `examples/vite-react` | Interactive local playground. |
+| `examples/vite-react` | Interactive React + Vite playground. |
+| `examples/vanilla-html` | Zero-build plain HTML `<script>` demo. |
 
 ---
 
@@ -65,6 +67,47 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 ```
 
 > **Tip:** Prefer putting your `endpoint` and `projectKey` in environment variables (`VITE_BUGDROP_ENDPOINT` / `NEXT_PUBLIC_BUGDROP_ENDPOINT`). Neither value is a secret — security is enforced on `bugdrop-server` via origin allowlists, rate limiting, and optional Turnstile.
+
+---
+
+## Quick Start (HTML / Vanilla JS / Vue / Svelte / WordPress)
+
+### Option A — One `<script>` tag (zero build step)
+
+```html
+<script
+  src="https://unpkg.com/@bugdrop-js/vanilla/dist/bugdrop.global.js"
+  data-endpoint="https://your-bugdrop-server.vercel.app"
+  data-project-key="my-web-app"
+  data-position="bottom-left"
+  data-theme="auto"
+  defer
+></script>
+```
+
+### Option B — npm package (`initBugDrop`)
+
+```bash
+npm install @bugdrop-js/vanilla
+```
+
+```ts
+import { initBugDrop } from '@bugdrop-js/vanilla';
+
+const bugdrop = initBugDrop({
+  endpoint: 'https://your-bugdrop-server.vercel.app',
+  projectKey: 'my-web-app',
+  position: 'bottom-left',
+  theme: 'auto',
+});
+
+// Optional programmatic control:
+// bugdrop.open();
+// bugdrop.close();
+// bugdrop.destroy();
+```
+
+See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*` attributes and options.
 
 ---
 
@@ -214,7 +257,7 @@ npm run dev:example
 
 ## Publishing a Release
 
-Push a `v*` tag to trigger `.github/workflows/publish.yml` (publishes `@bugdrop-js/core` then `@bugdrop-js/react` with provenance):
+Push a `v*` tag to trigger `.github/workflows/publish.yml` (publishes any package whose current version isn't already on npm, with provenance):
 
 ```bash
 git tag v0.2.1

@@ -1,0 +1,49 @@
+{
+  "name": "@bugdrop-js/vanilla",
+  "version": "0.1.0",
+  "description": "Zero-framework BugDrop bug-reporting widget for plain HTML, Vue, Svelte, Angular, WordPress, and Webflow.",
+  "license": "MIT",
+  "author": "Hariprasath",
+  "homepage": "https://github.com/hariprasath-7/bugdrop#readme",
+  "bugs": {
+    "url": "https://github.com/hariprasath-7/bugdrop/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hariprasath-7/bugdrop.git",
+    "directory": "packages/vanilla"
+  },
+  "keywords": ["bug-report", "feedback", "vanilla-js", "script-tag", "github-issues", "screenshot", "widget"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "unpkg": "./dist/bugdrop.global.js",
+  "jsdelivr": "./dist/bugdrop.global.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./global": "./dist/bugdrop.global.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bugdrop-js/core": "^0.2.1"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2"
+  }
+}

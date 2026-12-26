@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BugDrop Vanilla HTML Demo</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 32px 20px;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0b1120;
+          color: #f1f5f9;
+        }
+        .card {
+          background: #111827 !important;
+          border-color: #1f2937 !important;
+        }
+        code, pre {
+          background: #0f172a !important;
+          border-color: #1f2937 !important;
+        }
+      }
+      .card {
+        max-width: 680px;
+        width: 100%;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 28px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 16px;
+        line-height: 1.6;
+        color: #64748b;
+      }
+      pre {
+        margin: 0 0 16px;
+        padding: 14px;
+        border-radius: 10px;
+        border: 1px solid #e2e8f0;
+        background: #f1f5f9;
+        overflow-x: auto;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      ul {
+        margin: 0;
+        padding-left: 20px;
+        line-height: 1.8;
+        font-size: 14px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #eef2ff;
+        color: #4f46e5;
+        margin-bottom: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <span class="badge">@bugdrop-js/vanilla · HTML Script Tag</span>
+      <h1>Zero-framework BugDrop Demo</h1>
+      <p>
+        This plain HTML page loads <code>bugdrop.global.js</code> with zero build tools or
+        framework dependencies. Look at the floating <strong>Report issue</strong> button in the
+        bottom-left corner — or press <code>Alt + Shift + B</code>.
+      </p>
+
+      <pre><code>&lt;script
+  src="https://unpkg.com/@bugdrop-js/vanilla/dist/bugdrop.global.js"
+  data-endpoint="https://bugdrop-server.vercel.app"
+  data-project-key="my-web-app"
+  data-position="bottom-left"
+  data-theme="auto"
+  defer
+&gt;&lt;/script&gt;</code></pre>
+
+      <ul>
+        <li>Drag the floating pill anywhere — position persists across reloads.</li>
+        <li>Click the tuck chevron to collapse it into a slim edge tab at the same height.</li>
+        <li>Double-click the pill to reset it back to the default corner.</li>
+        <li>Capture Page, Select Area, upload, drag &amp; drop, or paste screenshots.</li>
+      </ul>
+    </main>
+
+    <!-- Local demo points at the built IIFE bundle -->
+    <script
+      src="../../packages/vanilla/dist/bugdrop.global.js"
+      data-endpoint="https://bugdrop-server.vercel.app"
+      data-project-key="my-web-app"
+      data-position="bottom-left"
+      data-theme="auto"
+      defer
+    ></script>
+  </body>
+</html>
