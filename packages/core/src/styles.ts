@@ -44,26 +44,65 @@ export const BUGDROP_SHADOW_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: 999px;
-  padding: 10px 16px;
-  background: var(--bd-accent);
-  color: #ffffff;
+  padding: 7px 13px 7px 8px;
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #0f172a;
   font-family: var(--bd-font);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.26);
-  transition: transform 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.12);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+:host([data-theme="dark"]) .bd-trigger {
+  background: rgba(15, 23, 42, 0.86);
+  border-color: rgba(148, 163, 184, 0.22);
+  color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.bd-trigger-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bd-accent) 14%, transparent);
+  color: var(--bd-accent);
+  flex-shrink: 0;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+:host([data-theme="dark"]) .bd-trigger-icon {
+  background: color-mix(in srgb, var(--bd-accent) 26%, transparent);
+  color: color-mix(in srgb, var(--bd-accent) 55%, #ffffff);
 }
 
 .bd-trigger:hover {
-  background: var(--bd-accent-hover);
-  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.32);
+  border-color: color-mix(in srgb, var(--bd-accent) 45%, var(--bd-border));
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08), 0 14px 32px rgba(15, 23, 42, 0.16);
+}
+
+:host([data-theme="dark"]) .bd-trigger:hover {
+  border-color: color-mix(in srgb, var(--bd-accent) 55%, rgba(148, 163, 184, 0.3));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 16px 36px rgba(0, 0, 0, 0.55);
+}
+
+.bd-trigger:hover .bd-trigger-icon {
+  background: var(--bd-accent);
+  color: #ffffff;
 }
 
 .bd-trigger:focus-visible {
-  outline: 2px solid #ffffff;
+  outline: 2px solid var(--bd-accent);
   outline-offset: 2px;
 }
 
@@ -73,7 +112,7 @@ export const BUGDROP_SHADOW_CSS = `
   transform: translateY(-50%);
 }
 .bd-trigger[data-position="left"]:hover {
-  transform: translateY(-50%) scale(1.03);
+  transform: translateY(-50%) scale(1.02);
 }
 
 .bd-trigger[data-position="right"] {
@@ -82,20 +121,20 @@ export const BUGDROP_SHADOW_CSS = `
   transform: translateY(-50%);
 }
 .bd-trigger[data-position="right"]:hover {
-  transform: translateY(-50%) scale(1.03);
+  transform: translateY(-50%) scale(1.02);
 }
 
 .bd-trigger[data-position="bottom-left"] {
-  left: 20px;
-  bottom: 20px;
+  left: 18px;
+  bottom: 18px;
 }
 .bd-trigger[data-position="bottom-left"]:hover {
   transform: translateY(-2px);
 }
 
 .bd-trigger[data-position="bottom-right"] {
-  right: 20px;
-  bottom: 20px;
+  right: 18px;
+  bottom: 18px;
 }
 .bd-trigger[data-position="bottom-right"]:hover {
   transform: translateY(-2px);

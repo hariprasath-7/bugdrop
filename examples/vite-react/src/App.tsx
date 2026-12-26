@@ -3,7 +3,7 @@ import { BugDrop, type BugDropPosition, type BugDropTheme } from '@bugdrop-js/re
 
 export default function App() {
   const [theme, setTheme] = useState<BugDropTheme>('auto');
-  const [position, setPosition] = useState<BugDropPosition>('left');
+  const [position, setPosition] = useState<BugDropPosition>('bottom-left');
   const [accentColor, setAccentColor] = useState('#4f46e5');
   const [errorCount, setErrorCount] = useState(0);
 

@@ -1,6 +1,6 @@
 {
   "name": "@bugdrop-js/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Framework-independent core SDK for BugDrop bug reporting.",
   "license": "MIT",
   "author": "Hariprasath",

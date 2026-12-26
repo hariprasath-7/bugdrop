@@ -18,7 +18,7 @@ describe('<BugDrop />', () => {
 
     const trigger = host?.shadowRoot?.querySelector('button.bd-trigger') as HTMLButtonElement;
     expect(trigger).not.toBeNull();
-    expect(trigger.getAttribute('data-position')).toBe('left');
+    expect(trigger.getAttribute('data-position')).toBe('bottom-left');
 
     fireEvent.click(trigger);
 
