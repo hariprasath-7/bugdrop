@@ -27,6 +27,27 @@ describe('<BugDrop />', () => {
     });
   });
 
+  it('can tuck the floating button into an edge tab and expand it back', async () => {
+    window.localStorage.clear();
+    render(<BugDrop endpoint="http://localhost:8787" projectKey="collapse-test" />);
+
+    const shadow = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    const tuckBtn = shadow.querySelector('button.bd-trigger-tuck') as HTMLButtonElement;
+    expect(tuckBtn).not.toBeNull();
+
+    fireEvent.click(tuckBtn);
+
+    await waitFor(() => {
+      expect(shadow.querySelector('button.bd-edge-tab')).not.toBeNull();
+    });
+
+    fireEvent.click(shadow.querySelector('button.bd-edge-tab') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(shadow.querySelector('button.bd-trigger')).not.toBeNull();
+    });
+  });
+
   it('submits a report and shows confirmation state', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ id: 'bd-abc123', status: 'created' }), {

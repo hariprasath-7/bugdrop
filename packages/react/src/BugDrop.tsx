@@ -8,6 +8,7 @@ import {
   useState,
   type ClipboardEvent,
   type FormEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -54,6 +55,10 @@ export interface BugDropProps {
   defaultReporter?: { name?: string; email?: string };
   /** Extra non-sensitive key/value metadata attached to every report. */
   metadata?: Record<string, string | number | boolean | null>;
+  /** Allow users to drag the floating button out of the way (saved in localStorage). Defaults to true. */
+  draggable?: boolean;
+  /** Allow users to tuck the floating button into a slim edge tab (saved in localStorage). Defaults to true. */
+  collapsible?: boolean;
   /** Optional custom trigger renderer (replaces the default floating button). */
   renderTrigger?: (props: { open: () => void; isOpen: boolean }) => ReactNode;
   /** Optional Cloudflare Turnstile token resolver when enabled on the server. */
@@ -91,6 +96,8 @@ export function BugDrop({
   captureConsoleErrors = true,
   defaultReporter,
   metadata,
+  draggable = true,
+  collapsible = true,
   renderTrigger,
   getTurnstileToken,
   onSuccess,
@@ -106,6 +113,116 @@ export function BugDrop({
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selectingArea, setSelectingArea] = useState(false);
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
+
+  const posStorageKey = `bugdrop:trigger-pos:${projectKey}`;
+  const collapseStorageKey = `bugdrop:trigger-collapsed:${projectKey}`;
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const triggerWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedCollapsed = window.localStorage.getItem(collapseStorageKey);
+      if (savedCollapsed === '1') setCollapsed(true);
+      const savedPos = window.localStorage.getItem(posStorageKey);
+      if (savedPos && draggable) {
+        const parsed = JSON.parse(savedPos) as { x?: number; y?: number };
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          const clampedX = Math.max(8, Math.min(window.innerWidth - 56, parsed.x));
+          const clampedY = Math.max(8, Math.min(window.innerHeight - 56, parsed.y));
+          setDragPos({ x: clampedX, y: clampedY });
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted browsing modes.
+    }
+  }, [collapseStorageKey, draggable, posStorageKey]);
+
+  const setCollapsedPersisted = useCallback(
+    (next: boolean) => {
+      setCollapsed(next);
+      try {
+        window.localStorage.setItem(collapseStorageKey, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors.
+      }
+    },
+    [collapseStorageKey],
+  );
+
+  const handleTriggerPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!draggable) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('.bd-trigger-tuck')) return;
+    const wrap = triggerWrapRef.current;
+    if (!wrap) return;
+    const rect = wrap.getBoundingClientRect();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    wrap.setPointerCapture(e.pointerId);
+  };
+
+  const handleTriggerPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.moved && Math.hypot(dx, dy) < 6) return;
+    state.moved = true;
+    setIsDragging(true);
+    const wrap = triggerWrapRef.current;
+    const w = wrap?.offsetWidth ?? 120;
+    const h = wrap?.offsetHeight ?? 40;
+    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, state.originX + dx));
+    const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, state.originY + dy));
+    setDragPos({ x: nextX, y: nextY });
+  };
+
+  const handleTriggerPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    if (state.moved) {
+      suppressClickRef.current = true;
+      setIsDragging(false);
+      setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+      if (dragPos) {
+        try {
+          window.localStorage.setItem(posStorageKey, JSON.stringify(dragPos));
+        } catch {
+          // Ignore storage errors.
+        }
+      }
+    }
+  };
+
+  const resetDragPosition = () => {
+    setDragPos(null);
+    try {
+      window.localStorage.removeItem(posStorageKey);
+    } catch {
+      // Ignore storage errors.
+    }
+  };
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -371,32 +488,91 @@ export function BugDrop({
       {renderTrigger && renderTrigger({ open: openWidget, isOpen })}
 
       <ShadowPortal theme={theme} accentColor={accentColor}>
-        {!renderTrigger && !isOpen && !selectingArea && (
+        {!renderTrigger && !isOpen && !selectingArea && collapsed && (
           <button
             type="button"
-            className="bd-trigger"
-            data-position={position}
-            onClick={openWidget}
-            aria-label={buttonLabel}
-            title={`${buttonLabel}${keyboardShortcut ? ' (Alt+Shift+B)' : ''}`}
+            className="bd-edge-tab"
+            data-side={position === 'right' || position === 'bottom-right' ? 'right' : 'left'}
+            onClick={() => setCollapsedPersisted(false)}
+            aria-label="Show report issue button"
+            title={`Show ${buttonLabel}`}
           >
-            <span className="bd-trigger-icon" aria-hidden="true">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m8 2 1.88 1.88" />
-                <path d="M14.12 3.88 16 2" />
-                <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
-                <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
-                <path d="M12 20v-9" />
-                <path d="M6.53 9C4.6 8.8 3 7.1 3 5" />
-                <path d="M6 13H2" />
-                <path d="M3 21c0-2.1 1.7-3.9 3.8-4" />
-                <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4" />
-                <path d="M22 13h-4" />
-                <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4" />
-              </svg>
-            </span>
-            <span>{buttonLabel}</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {position === 'right' || position === 'bottom-right' ? (
+                <path d="m15 18-6-6 6-6" />
+              ) : (
+                <path d="m9 18 6-6-6-6" />
+              )}
+            </svg>
           </button>
+        )}
+
+        {!renderTrigger && !isOpen && !selectingArea && !collapsed && (
+          <div
+            ref={triggerWrapRef}
+            className="bd-trigger-wrap"
+            data-position={dragPos ? 'custom' : position}
+            data-dragging={isDragging ? 'true' : undefined}
+            style={
+              dragPos
+                ? { left: `${dragPos.x}px`, top: `${dragPos.y}px`, right: 'auto', bottom: 'auto', transform: 'none' }
+                : undefined
+            }
+            onPointerDown={handleTriggerPointerDown}
+            onPointerMove={handleTriggerPointerMove}
+            onPointerUp={handleTriggerPointerUp}
+            onPointerCancel={handleTriggerPointerUp}
+            onDoubleClick={draggable ? resetDragPosition : undefined}
+          >
+            <button
+              type="button"
+              className="bd-trigger"
+              data-position={position}
+              onClick={() => {
+                if (suppressClickRef.current) return;
+                openWidget();
+              }}
+              aria-label={buttonLabel}
+              title={`${buttonLabel}${keyboardShortcut ? ' (Alt+Shift+B)' : ''}${draggable ? ' · Drag to move' : ''}`}
+            >
+              <span className="bd-trigger-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="m8 2 1.88 1.88" />
+                  <path d="M14.12 3.88 16 2" />
+                  <path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1" />
+                  <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6" />
+                  <path d="M12 20v-9" />
+                  <path d="M6.53 9C4.6 8.8 3 7.1 3 5" />
+                  <path d="M6 13H2" />
+                  <path d="M3 21c0-2.1 1.7-3.9 3.8-4" />
+                  <path d="M20.97 5c0 2.1-1.6 3.8-3.5 4" />
+                  <path d="M22 13h-4" />
+                  <path d="M17.2 17c2.1.1 3.8 1.9 3.8 4" />
+                </svg>
+              </span>
+              <span className="bd-trigger-label">{buttonLabel}</span>
+            </button>
+            {collapsible && (
+              <button
+                type="button"
+                className="bd-trigger-tuck"
+                aria-label="Hide report button"
+                title="Hide to edge"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCollapsedPersisted(true);
+                }}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  {position === 'right' || position === 'bottom-right' ? (
+                    <path d="m9 18 6-6-6-6" />
+                  ) : (
+                    <path d="m15 18-6-6 6-6" />
+                  )}
+                </svg>
+              </button>
+            )}
+          </div>
         )}
 
         {selectingArea && (
