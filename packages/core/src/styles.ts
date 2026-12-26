@@ -805,14 +805,16 @@ export const BUGDROP_SHADOW_CSS = `
   width: 20px;
   height: 20px;
   border-radius: 999px;
-  border: 2px solid transparent;
+  border: 1.5px solid color-mix(in srgb, var(--bd-text) 20%, transparent);
   cursor: pointer;
   padding: 0;
+  transition: transform 0.12s ease, border-color 0.12s ease;
 }
 
 .bd-swatch--active {
+  border-width: 2px;
   border-color: var(--bd-text);
-  transform: scale(1.1);
+  transform: scale(1.12);
 }
 
 .bd-canvas-stage {

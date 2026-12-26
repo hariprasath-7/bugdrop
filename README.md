@@ -1,34 +1,40 @@
 # BugDrop
 
-A lightweight, Shadow DOM-isolated bug-reporting widget that sends user reports, annotated screenshots, environment details, and console errors directly to private GitHub repositories via [bugdrop-server](https://github.com/hariprasath-7/bugdrop-server).
+A lightweight, Shadow DOM-isolated bug-reporting widget that sends user feedback, annotated screenshots, environment details, and console errors straight to **private GitHub repositories** via [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+
+No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → GitHub loop.
+
+---
 
 ## Packages
 
-- `@bugdrop-js/core` — Framework-independent SDK (API client, diagnostics ring buffer, `modern-screenshot` + `getDisplayMedia` capture, resize/compression, canvas annotation engine).
-- `@bugdrop-js/react` — SSR-safe React 18+ / Next.js (`'use client'`) widget with floating button, `Alt+Shift+B` shortcut, area selector, and built-in annotation editor (box, arrow, draw, blur/redact, text, crop).
-- `examples/vite-react` — Interactive Vite + React demo app.
+| Package | Purpose |
+| --- | --- |
+| [`@bugdrop-js/react`](./packages/react) | SSR-safe React 18+ / Next.js (`'use client'`) widget with floating button, area selector, annotation editor, and accessible modal. |
+| [`@bugdrop-js/core`](./packages/core) | Framework-independent SDK: API client, diagnostics ring buffer, screenshot capture & compression, canvas annotation engine, and Shadow DOM CSS. |
+| `examples/vite-react` | Interactive local playground. |
 
-## Install
+---
+
+## Quick Start (React / Vite)
+
+### 1. Install
 
 ```bash
 npm install @bugdrop-js/react
 ```
 
-*(Until the `@bugdrop` npm organization is published, you can build locally or install from the workspace.)*
-
-## Quick Start
+### 2. Mount `<BugDrop />` once at the root of your app
 
 ```tsx
 import { BugDrop } from '@bugdrop-js/react';
 
-export function App() {
+export default function App() {
   return (
     <>
       <BugDrop
         endpoint="https://your-bugdrop-server.vercel.app"
         projectKey="my-web-app"
-        position="left"
-        theme="auto"
       />
       <YourApp />
     </>
@@ -36,13 +42,167 @@ export function App() {
 }
 ```
 
+### Next.js (App Router)
+
+Drop `<BugDrop />` inside `app/layout.tsx` (the package includes `'use client'` and is SSR-safe):
+
+```tsx
+import { BugDrop } from '@bugdrop-js/react';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <BugDrop
+          endpoint={process.env.NEXT_PUBLIC_BUGDROP_ENDPOINT!}
+          projectKey={process.env.NEXT_PUBLIC_BUGDROP_PROJECT_KEY!}
+        />
+      </body>
+    </html>
+  );
+}
+```
+
+> **Tip:** Prefer putting your `endpoint` and `projectKey` in environment variables (`VITE_BUGDROP_ENDPOINT` / `NEXT_PUBLIC_BUGDROP_ENDPOINT`). Neither value is a secret — security is enforced on `bugdrop-server` via origin allowlists, rate limiting, and optional Turnstile.
+
+---
+
+## Features Built In
+
+- **Non-intrusive floating button**
+  - Frosted pill (`bottom-left` by default) isolated in **Shadow DOM** so Tailwind, Bootstrap, or CSS resets never break it.
+  - **Auto-compact on mobile (`≤ 640px`)**: shrinks to a small circular icon button and lifts `76px` above the bottom safe area so mobile nav/progress bars stay clear.
+  - **Draggable**: users can drag it anywhere out of the way (position saved in `localStorage`; double-click resets to the default corner).
+  - **Collapsible edge tab**: click the tuck chevron (`‹`/`›`) to collapse into a slim edge handle at the same height on the nearest side.
+  - **Keyboard shortcut**: press **`Alt + Shift + B`** to open/close from anywhere.
+- **Screenshots & annotation editor**
+  - Up to **3 screenshots** per report via **Capture Page** (`modern-screenshot`), **Select Area**, **Screen** (`getDisplayMedia` fallback), **Upload**, **Drag & Drop**, or **Ctrl+V / Cmd+V paste**.
+  - Client-side resize & compression (`maxWidth: 1440px`, WebP `0.80`, `≤ 2 MB` each).
+  - Built-in canvas editor: **Box**, **Arrow**, **Draw**, **Blur / Redact**, **Text**, **Crop**, colors, **Undo**, and **Clear**.
+- **Production UX & safety**
+  - 1-tap **Category** chips (`Bug`, `Visual`, `Slow`, `Idea`, `Other`) and optional **Severity** chips.
+  - **Discard-draft guard**: closing with typed text or screenshots asks *"Discard this draft?"* before clearing.
+  - **Instant cleanup**: form and screenshots are wiped immediately on submit so the next report starts completely fresh.
+  - **Friendly plain-English errors** for offline, `403`, `413`, `429`, and `5xx` responses.
+  - Auto-captures page URL, browser, OS, viewport, and an opt-in ring buffer of `console.error` / unhandled rejections.
+
+---
+
+## Props Reference (`<BugDrop />`)
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `endpoint` | `string` | *(required)* | Base URL of your `bugdrop-server` (no trailing slash). |
+| `projectKey` | `string` | *(required)* | Project key configured on `bugdrop-server`. |
+| `position` | `'bottom-left' \| 'bottom-right' \| 'left' \| 'right'` | `'bottom-left'` | Default corner/edge placement. |
+| `theme` | `'auto' \| 'light' \| 'dark'` | `'auto'` | Matches system preference when `'auto'`. |
+| `accentColor` | `string` | `'#4f46e5'` | Primary CSS accent color. |
+| `buttonLabel` | `string` | `'Report issue'` | Text on the default floating button. |
+| `dialogTitle` | `string` | `'Report an issue'` | Modal heading. |
+| `dialogSubtitle` | `string` | `'Help us improve by sharing what happened.'` | Modal subheading. |
+| `successTitle` | `string` | `'Thanks for letting us know!'` | Confirmation screen heading. |
+| `successMessage` | `string` | `'We received your report and will take a look shortly.'` | Confirmation screen message. |
+| `showReference` | `boolean` | `false` | Show the random opaque reference ID pill (`bd-xxxx`) on success. |
+| `showSeverity` | `boolean` | `false` | Show Severity selector chips (great for internal QA apps). |
+| `showBranding` | `boolean` | `true` | Show the subtle *"Powered by BugDrop"* footer line. |
+| `defaultOpen` | `boolean` | `false` | Open the modal immediately on mount. |
+| `keyboardShortcut` | `boolean` | `true` | Enable `Alt+Shift+B` shortcut. |
+| `captureConsoleErrors` | `boolean` | `true` | Attach recent `console.error` & unhandled rejections. |
+| `draggable` | `boolean` | `true` | Allow users to drag the button (saved in `localStorage`). |
+| `collapsible` | `boolean` | `true` | Allow tucking the button into an edge tab. |
+| `defaultReporter` | `{ name?: string; email?: string }` | `undefined` | Prefill name/email for signed-in users. |
+| `metadata` | `Record<string, string \| number \| boolean \| null>` | `undefined` | Extra non-sensitive key/value context (e.g. `{ role, version }`). |
+| `renderTrigger` | `({ open, isOpen }) => ReactNode` | `undefined` | Replace the floating button with your own UI element (e.g. sidebar link). |
+| `getTurnstileToken` | `() => Promise<string \| undefined>` | `undefined` | Provide a Cloudflare Turnstile token when enabled on the server. |
+| `onSuccess` | `(result) => void` | `undefined` | Called with `{ id, status: 'created', issueNumber?, issueUrl? }`. |
+| `onError` | `(error: Error) => void` | `undefined` | Called when a submission fails. |
+
+---
+
+## White-Label & QA Recipes
+
+### Consumer / student app (clean, minimal)
+
+```tsx
+<BugDrop
+  endpoint="https://your-bugdrop-server.vercel.app"
+  projectKey="my-app"
+  position="bottom-right"
+  theme="auto"
+  dialogTitle="Send feedback"
+  dialogSubtitle="Spot a bug or have an idea? Let us know."
+  showBranding={false}
+/>
+```
+
+### Internal QA app (with severity + copyable reference ID + user prefill)
+
+```tsx
+<BugDrop
+  endpoint="https://your-bugdrop-server.vercel.app"
+  projectKey="internal-admin"
+  showSeverity
+  showReference
+  defaultReporter={{ name: user.name, email: user.email }}
+  metadata={{ role: user.role, appVersion: '2.4.0' }}
+/>
+```
+
+### Custom trigger (e.g. inside your navbar or settings menu)
+
+```tsx
+<BugDrop
+  endpoint="https://your-bugdrop-server.vercel.app"
+  projectKey="my-app"
+  renderTrigger={({ open }) => (
+    <button type="button" onClick={open}>
+      Help &amp; Feedback
+    </button>
+  )}
+/>
+```
+
+---
+
+## Setting Up the Backend (`bugdrop-server`)
+
+BugDrop keeps all GitHub credentials off the client. To receive reports in your private GitHub repository:
+
+1. Create a GitHub App with repository permissions:
+   - **Issues**: Read & write
+   - **Contents**: Read & write *(creates an orphan `bugdrop-assets` branch for screenshots)*
+2. Install the GitHub App on your private repository and generate a `.pem` key under **Credentials → Key pairs → New key**.
+3. Deploy [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server) to **Vercel** (zero-config Container/Hono) or **Docker** with:
+   - `GITHUB_APP_ID`
+   - `GITHUB_APP_PRIVATE_KEY`
+   - `BUGDROP_CONFIG_JSON` *(or Supabase Postgres via `DATABASE_URL` / `POSTGRES_URL` + `ADMIN_API_KEY`)*
+4. Add your website's exact HTTPS origin to `allowedOrigins` for that `projectKey`.
+
+Optional: manage projects without editing env vars using [`bugdrop-dashboard`](https://github.com/hariprasath-7/bugdrop-dashboard).
+
+---
+
 ## Privacy & Security
 
-- GitHub App credentials stay exclusively on `bugdrop-server`.
-- By default, the API returns only `{ id, status: "created" }` — neither the private GitHub issue URL nor issue number is exposed to reporters.
-- Screenshot blur/redact lets users obscure sensitive information before submitting.
+- **No GitHub secrets in the browser.** App ID, private key, and installation tokens live exclusively on `bugdrop-server`.
+- **Private repos stay private.** By default, the API returns only `{ id, status: "created" }` — neither the GitHub issue URL nor issue number is exposed unless you explicitly opt in on the server (`exposeIssueUrl` / `exposeIssueNumber`).
+- **About the `Ref bd-xxxxxxxx` ID:** it is a random opaque UUID prefix (~4.3 billion possibilities) with no public lookup endpoint. It is safe to enable (`showReference={true}`) for support workflows and hidden by default for cleaner end-user UX.
+- **Built-in anti-spam:** per-project `allowedOrigins`, optional `requireOrigin: true`, sliding-window IP/project rate limits, honeypot field, payload size caps, and optional Cloudflare Turnstile verification.
+- **Redact before sending:** users can use the **Blur** tool in the annotation editor to obscure emails, tokens, or personal data.
 
-## Development
+---
+
+## Troubleshooting
+
+- **`Unknown projectKey "..."`** → Add that exact `projectKey` to your server's `bugdrop_projects` table (or `BUGDROP_CONFIG_JSON` + redeploy).
+- **`Could not reach the feedback service` / `Failed to fetch`** → Confirm your site's exact origin (scheme + host + port, no trailing slash) is in `allowedOrigins` and `https://<server>/health` returns `"status": "ok"`.
+- **Button isn't where I want it on mobile/desktop** → Drag it to any spot, tuck it into the edge tab (`‹`/`›`), double-click to reset, or pass `position="bottom-right"`.
+- **Page capture looks blank for cross-origin images or iframes** → Use the **Screen** button (`getDisplayMedia`) or paste/upload a screenshot directly.
+
+---
+
+## Local Development
 
 ```bash
 npm install
@@ -54,14 +214,13 @@ npm run dev:example
 
 ## Publishing a Release
 
-1. Create the `@bugdrop-js` organization on npmjs.com (or update the scope in both package manifests).
-2. Add an `NPM_TOKEN` repository secret in GitHub Settings → Secrets and variables → Actions (with publish permission for `@bugdrop-js/core` and `@bugdrop-js/react`).
-3. Bump versions in `packages/core/package.json` and `packages/react/package.json`, commit, and push a tag:
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
+Push a `v*` tag to trigger `.github/workflows/publish.yml` (publishes `@bugdrop-js/core` then `@bugdrop-js/react` with provenance):
 
-## Companion Server
+```bash
+git tag v0.2.1
+git push origin v0.2.1
+```
 
-Deploy [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server) to Vercel (zero-config Hono support) or self-host via the included `Dockerfile`.
+## License
+
+MIT © Hariprasath
