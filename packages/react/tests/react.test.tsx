@@ -83,8 +83,21 @@ describe('<BugDrop />', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(shadow.textContent).toContain('Report received — thank you!');
     expect(shadow.textContent).toContain('bd-abc123');
     expect(shadow.textContent).not.toContain('Issue #');
     expect(shadow.textContent).not.toContain('View GitHub Issue');
+
+    // Clicking "Report another" opens a completely cleared form with no leftover screenshots/text.
+    const anotherBtn = Array.from(shadow.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Report another'),
+    ) as HTMLButtonElement;
+    fireEvent.click(anotherBtn);
+
+    await waitFor(() => {
+      expect((shadow.querySelector('#bd-title') as HTMLInputElement).value).toBe('');
+      expect((shadow.querySelector('#bd-description') as HTMLTextAreaElement).value).toBe('');
+      expect(shadow.querySelectorAll('.bd-shot-card')).toHaveLength(0);
+    });
   });
 });

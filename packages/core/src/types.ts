@@ -69,7 +69,7 @@ export interface BugDropClientConfig {
 
 export const BUGDROP_CONSTANTS = {
   MAX_SCREENSHOTS: 3,
-  MAX_IMAGE_WIDTH: 1920,
+  MAX_IMAGE_WIDTH: 1440,
   MAX_IMAGE_BYTES: 2 * 1024 * 1024, // 2 MB client cap
   MAX_CONSOLE_ERRORS: 30,
   MAX_ERROR_MESSAGE_LENGTH: 1500,

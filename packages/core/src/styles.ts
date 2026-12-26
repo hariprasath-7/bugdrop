@@ -586,9 +586,39 @@ export const BUGDROP_SHADOW_CSS = `
   color: var(--bd-muted);
 }
 
+@keyframes bd-pop-in {
+  0% {
+    transform: scale(0.72);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bd-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 999px;
+  animation: bd-spin 0.7s linear infinite;
+}
+
 .bd-success {
   text-align: center;
-  padding: 28px 16px;
+  padding: 34px 22px 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -596,14 +626,60 @@ export const BUGDROP_SHADOW_CSS = `
 }
 
 .bd-success-icon {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--bd-success) 15%, transparent);
+  background: color-mix(in srgb, var(--bd-success) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bd-success) 32%, transparent);
   color: var(--bd-success);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  animation: bd-pop-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bd-success-title {
+  margin: 6px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--bd-text);
+}
+
+.bd-success-desc {
+  margin: 0;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--bd-muted);
+}
+
+.bd-ref-pill {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--bd-border);
+  background: var(--bd-surface);
+  color: var(--bd-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.bd-ref-pill:hover {
+  border-color: var(--bd-accent);
+}
+
+.bd-ref-pill-tag {
+  font-family: var(--bd-font);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--bd-muted);
 }
 
 .bd-editor-toolbar {

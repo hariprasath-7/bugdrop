@@ -76,7 +76,7 @@ export async function compressCanvasToScreenshot(
   ctx.drawImage(source, 0, 0, targetWidth, targetHeight);
 
   let mimeType: ScreenshotItem['mimeType'] = 'image/webp';
-  let quality = 0.86;
+  let quality = 0.8;
   let blob = await canvasToBlob(canvas, mimeType, quality);
 
   // Some older environments return PNG even if WebP is requested.

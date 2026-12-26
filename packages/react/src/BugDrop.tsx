@@ -240,6 +240,7 @@ export function BugDrop({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitResult, setSubmitResult] = useState<BugDropSubmitResult | null>(null);
+  const [copiedRef, setCopiedRef] = useState(false);
 
   useEffect(() => {
     if (!captureConsoleErrors) return;
@@ -257,6 +258,7 @@ export function BugDrop({
     setConsoleErrors(captureConsoleErrors ? consoleBufferRef.current?.getEntries() ?? [] : []);
     setError(null);
     setSubmitResult(null);
+    setCopiedRef(false);
     setIsOpen(true);
   }, [captureConsoleErrors]);
 
@@ -278,6 +280,7 @@ export function BugDrop({
     setShowDetails(false);
     setError(null);
     setSubmitResult(null);
+    setCopiedRef(false);
   }, [defaultReporter?.email, defaultReporter?.name]);
 
   useEffect(() => {
@@ -468,6 +471,17 @@ export function BugDrop({
         metadata,
       });
 
+      // Immediately clear screenshots & form draft so reopening or "Report another" is always fresh.
+      setTitle('');
+      setDescription('');
+      setCategory('bug');
+      setSeverity('medium');
+      setHoneypot('');
+      setScreenshots([]);
+      setShowDetails(false);
+      setEditingShotId(null);
+      setCopiedRef(false);
+
       setSubmitResult(result);
       onSuccess?.(result);
     } catch (err) {
@@ -637,31 +651,48 @@ export function BugDrop({
 
               {submitResult ? (
                 <div className="bd-body">
-                  <div className="bd-success">
+                  <div className="bd-success" role="status" aria-live="polite">
                     <div className="bd-success-icon" aria-hidden="true">
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M20 6 9 17l-5-5" />
                       </svg>
                     </div>
-                    <h3 className="bd-heading">Thanks! Report submitted</h3>
-                    <p className="bd-subheading">
-                      Reference <strong>{submitResult.id}</strong>
-                      {submitResult.issueNumber !== undefined
-                        ? ` (Issue #${submitResult.issueNumber})`
-                        : ''}
+                    <h3 className="bd-success-title">Report received — thank you!</h3>
+                    <p className="bd-success-desc">
+                      Our team has received your feedback and will look into it shortly.
+                      You can safely close this window.
                     </p>
+                    <button
+                      type="button"
+                      className="bd-ref-pill"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(submitResult.id);
+                        setCopiedRef(true);
+                        setTimeout(() => setCopiedRef(false), 1800);
+                      }}
+                      title="Copy reference ID"
+                    >
+                      <span className="bd-ref-pill-tag">Ref</span>
+                      <span>{submitResult.id}</span>
+                      {submitResult.issueNumber !== undefined && (
+                        <span className="bd-ref-pill-tag">#{submitResult.issueNumber}</span>
+                      )}
+                      <span className="bd-ref-pill-tag" style={{ color: copiedRef ? 'var(--bd-success)' : undefined }}>
+                        {copiedRef ? 'Copied!' : 'Copy'}
+                      </span>
+                    </button>
                     {submitResult.issueUrl && (
                       <a
                         href={submitResult.issueUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="bd-btn bd-btn--sm"
-                        style={{ textDecoration: 'none' }}
+                        style={{ textDecoration: 'none', marginTop: 4 }}
                       >
                         View GitHub Issue
                       </a>
                     )}
-                    <div className="bd-editor-group" style={{ marginTop: 8 }}>
+                    <div className="bd-editor-group" style={{ marginTop: 14 }}>
                       <button type="button" className="bd-btn" onClick={resetForm}>
                         Report another
                       </button>
@@ -934,7 +965,14 @@ export function BugDrop({
                         className="bd-btn bd-btn--primary"
                         disabled={submitting}
                       >
-                        {submitting ? 'Submitting…' : 'Submit Report'}
+                        {submitting ? (
+                          <>
+                            <span className="bd-spinner" aria-hidden="true" />
+                            Sending…
+                          </>
+                        ) : (
+                          'Submit Report'
+                        )}
                       </button>
                     </div>
                   </div>
