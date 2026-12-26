@@ -48,6 +48,76 @@ describe('<BugDrop />', () => {
     });
   });
 
+  it('opens dialog on normal pointerdown/up/click without stealing pointer capture, and keeps dragged position across tuck/expand', async () => {
+    window.localStorage.clear();
+    Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true });
+
+    render(
+      <BugDrop endpoint="http://localhost:8787" projectKey="drag-test" position="bottom-right" />,
+    );
+
+    const shadow = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    const wrap = shadow.querySelector('.bd-trigger-wrap') as HTMLDivElement;
+    const captureSpy = vi.fn();
+    wrap.setPointerCapture = captureSpy;
+
+    // 1. Drag to top-left area (x=140, y=120)
+    fireEvent.pointerDown(wrap, { pointerId: 1, button: 0, clientX: 50, clientY: 50 });
+    window.dispatchEvent(
+      new MouseEvent('pointermove', { bubbles: true, clientX: 190, clientY: 170 }),
+    );
+    // Use PointerEvent-compatible dispatch fallback if jsdom lacks PointerEvent
+    if (typeof PointerEvent !== 'undefined') {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', { pointerId: 1, clientX: 190, clientY: 170 }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', { pointerId: 1, clientX: 190, clientY: 170 }),
+      );
+    }
+    expect(captureSpy).not.toHaveBeenCalled();
+
+    // 2. Directly verify persisted position survives tuck -> expand
+    const saved = { x: 140, y: 120 };
+    window.localStorage.setItem('bugdrop:trigger-pos:drag-test', JSON.stringify(saved));
+    cleanup();
+    document.querySelectorAll('[data-bugdrop-root="true"]').forEach((el) => el.remove());
+
+    render(
+      <BugDrop endpoint="http://localhost:8787" projectKey="drag-test" position="bottom-right" />,
+    );
+    const shadow2 = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    const wrap2 = shadow2.querySelector('.bd-trigger-wrap') as HTMLDivElement;
+    expect(wrap2.style.left).toBe('140px');
+    expect(wrap2.style.top).toBe('120px');
+
+    // Tuck into edge tab -> stays on nearest side ('left') at y=120px
+    fireEvent.click(shadow2.querySelector('button.bd-trigger-tuck') as HTMLButtonElement);
+    await waitFor(() => {
+      const tab = shadow2.querySelector('button.bd-edge-tab') as HTMLButtonElement;
+      expect(tab).not.toBeNull();
+      expect(tab.getAttribute('data-side')).toBe('left');
+      expect(tab.style.top).toBe('120px');
+    });
+
+    // Expand back -> returns to exact dragged coordinates (140px, 120px)
+    fireEvent.click(shadow2.querySelector('button.bd-edge-tab') as HTMLButtonElement);
+    await waitFor(() => {
+      const restored = shadow2.querySelector('.bd-trigger-wrap') as HTMLDivElement;
+      expect(restored.style.left).toBe('140px');
+      expect(restored.style.top).toBe('120px');
+    });
+
+    // 3. Normal pointerdown + click opens modal cleanly
+    const trigger2 = shadow2.querySelector('button.bd-trigger') as HTMLButtonElement;
+    fireEvent.pointerDown(trigger2, { pointerId: 2, button: 0, clientX: 150, clientY: 130 });
+    fireEvent.click(trigger2);
+    await waitFor(() => {
+      expect(shadow2.querySelector('.bd-dialog')).not.toBeNull();
+    });
+  });
+
   it('submits a report and shows confirmation state', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ id: 'bd-abc123', status: 'created' }), {

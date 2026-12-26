@@ -129,6 +129,8 @@ export function BugDrop({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const triggerWrapRef = useRef<HTMLDivElement | null>(null);
+  const latestDragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const cleanupDragListenersRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -141,16 +143,29 @@ export function BugDrop({
         if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
           const clampedX = Math.max(8, Math.min(window.innerWidth - 56, parsed.x));
           const clampedY = Math.max(8, Math.min(window.innerHeight - 56, parsed.y));
-          setDragPos({ x: clampedX, y: clampedY });
+          const pos = { x: clampedX, y: clampedY };
+          latestDragPosRef.current = pos;
+          setDragPos(pos);
         }
       }
     } catch {
       // Ignore storage errors in restricted browsing modes.
     }
+    return () => {
+      cleanupDragListenersRef.current?.();
+      cleanupDragListenersRef.current = null;
+    };
   }, [collapseStorageKey, draggable, posStorageKey]);
 
   const setCollapsedPersisted = useCallback(
     (next: boolean) => {
+      if (next && latestDragPosRef.current) {
+        try {
+          window.localStorage.setItem(posStorageKey, JSON.stringify(latestDragPosRef.current));
+        } catch {
+          // Ignore storage errors.
+        }
+      }
       setCollapsed(next);
       try {
         window.localStorage.setItem(collapseStorageKey, next ? '1' : '0');
@@ -158,17 +173,19 @@ export function BugDrop({
         // Ignore storage errors.
       }
     },
-    [collapseStorageKey],
+    [collapseStorageKey, posStorageKey],
   );
 
   const handleTriggerPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!draggable) return;
+    if (!draggable || e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('.bd-trigger-tuck')) return;
     const wrap = triggerWrapRef.current;
     if (!wrap) return;
+
+    // Never call setPointerCapture on pointerdown — that steals the click event from the inner <button>.
     const rect = wrap.getBoundingClientRect();
-    dragStateRef.current = {
+    const state = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
@@ -176,46 +193,61 @@ export function BugDrop({
       originY: rect.top,
       moved: false,
     };
-    wrap.setPointerCapture(e.pointerId);
-  };
+    dragStateRef.current = state;
 
-  const handleTriggerPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const state = dragStateRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    const dx = e.clientX - state.startX;
-    const dy = e.clientY - state.startY;
-    if (!state.moved && Math.hypot(dx, dy) < 6) return;
-    state.moved = true;
-    setIsDragging(true);
-    const wrap = triggerWrapRef.current;
-    const w = wrap?.offsetWidth ?? 120;
-    const h = wrap?.offsetHeight ?? 40;
-    const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, state.originX + dx));
-    const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, state.originY + dy));
-    setDragPos({ x: nextX, y: nextY });
-  };
+    const onWindowMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== state.pointerId) return;
+      const dx = moveEvent.clientX - state.startX;
+      const dy = moveEvent.clientY - state.startY;
+      if (!state.moved && Math.hypot(dx, dy) < 6) return;
+      state.moved = true;
+      setIsDragging(true);
+      const currentWrap = triggerWrapRef.current;
+      const w = currentWrap?.offsetWidth ?? 120;
+      const h = currentWrap?.offsetHeight ?? 40;
+      const nextX = Math.max(8, Math.min(window.innerWidth - w - 8, state.originX + dx));
+      const nextY = Math.max(8, Math.min(window.innerHeight - h - 8, state.originY + dy));
+      const nextPos = { x: nextX, y: nextY };
+      latestDragPosRef.current = nextPos;
+      setDragPos(nextPos);
+    };
 
-  const handleTriggerPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const state = dragStateRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-    dragStateRef.current = null;
-    if (state.moved) {
-      suppressClickRef.current = true;
-      setIsDragging(false);
-      setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 0);
-      if (dragPos) {
-        try {
-          window.localStorage.setItem(posStorageKey, JSON.stringify(dragPos));
-        } catch {
-          // Ignore storage errors.
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onWindowMove);
+      window.removeEventListener('pointerup', onWindowUp);
+      window.removeEventListener('pointercancel', onWindowUp);
+      cleanupDragListenersRef.current = null;
+    };
+
+    const onWindowUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== state.pointerId) return;
+      cleanup();
+      dragStateRef.current = null;
+      if (state.moved) {
+        suppressClickRef.current = true;
+        setIsDragging(false);
+        setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+        if (latestDragPosRef.current) {
+          try {
+            window.localStorage.setItem(posStorageKey, JSON.stringify(latestDragPosRef.current));
+          } catch {
+            // Ignore storage errors.
+          }
         }
       }
-    }
+    };
+
+    cleanupDragListenersRef.current?.();
+    cleanupDragListenersRef.current = cleanup;
+    window.addEventListener('pointermove', onWindowMove);
+    window.addEventListener('pointerup', onWindowUp);
+    window.addEventListener('pointercancel', onWindowUp);
   };
 
   const resetDragPosition = () => {
+    latestDragPosRef.current = null;
     setDragPos(null);
     try {
       window.localStorage.removeItem(posStorageKey);
@@ -497,6 +529,14 @@ export function BugDrop({
     ? screenshots.find((s) => s.id === editingShotId) ?? null
     : null;
 
+  const dockedSide: 'left' | 'right' = dragPos
+    ? dragPos.x < (typeof window !== 'undefined' ? window.innerWidth / 2 : 500)
+      ? 'left'
+      : 'right'
+    : position === 'right' || position === 'bottom-right'
+      ? 'right'
+      : 'left';
+
   return (
     <>
       {renderTrigger && renderTrigger({ open: openWidget, isOpen })}
@@ -506,13 +546,18 @@ export function BugDrop({
           <button
             type="button"
             className="bd-edge-tab"
-            data-side={position === 'right' || position === 'bottom-right' ? 'right' : 'left'}
+            data-side={dockedSide}
+            style={
+              dragPos
+                ? { top: `${dragPos.y}px`, bottom: 'auto' }
+                : undefined
+            }
             onClick={() => setCollapsedPersisted(false)}
             aria-label="Show report issue button"
             title={`Show ${buttonLabel}`}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              {position === 'right' || position === 'bottom-right' ? (
+              {dockedSide === 'right' ? (
                 <path d="m15 18-6-6 6-6" />
               ) : (
                 <path d="m9 18 6-6-6-6" />
@@ -533,9 +578,6 @@ export function BugDrop({
                 : undefined
             }
             onPointerDown={handleTriggerPointerDown}
-            onPointerMove={handleTriggerPointerMove}
-            onPointerUp={handleTriggerPointerUp}
-            onPointerCancel={handleTriggerPointerUp}
             onDoubleClick={draggable ? resetDragPosition : undefined}
           >
             <button
@@ -578,7 +620,7 @@ export function BugDrop({
                 }}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {position === 'right' || position === 'bottom-right' ? (
+                  {dockedSide === 'right' ? (
                     <path d="m9 18 6-6-6-6" />
                   ) : (
                     <path d="m15 18-6-6 6-6" />
