@@ -7,12 +7,14 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type DragEvent,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 import {
   BUGDROP_CONSTANTS,
+  BugDropApiError,
   BugDropClient,
   captureDomScreenshot,
   captureScreenScreenshot,
@@ -33,9 +35,9 @@ import { AreaSelector } from './AreaSelector';
 import { ShadowPortal } from './ShadowPortal';
 
 export interface BugDropProps {
-  /** Base URL of your BugDrop server (e.g. "http://localhost:8787"). */
+  /** Base URL of your BugDrop server (e.g. "https://bugdrop-server.vercel.app"). */
   endpoint: string;
-  /** Project key configured in bugdrop-server's bugdrop.config.json. */
+  /** Project key configured in bugdrop-server. */
   projectKey: string;
   /** Floating button position. Defaults to "bottom-left". */
   position?: BugDropPosition;
@@ -45,6 +47,20 @@ export interface BugDropProps {
   accentColor?: string;
   /** Label shown on the default floating button. */
   buttonLabel?: string;
+  /** Modal heading copy. Defaults to "Report an issue". */
+  dialogTitle?: string;
+  /** Modal subheading copy. Defaults to "Help us improve by sharing what happened." */
+  dialogSubtitle?: string;
+  /** Success screen heading. Defaults to "Thanks for letting us know!" */
+  successTitle?: string;
+  /** Success screen message. Defaults to "We received your report and will take a look shortly." */
+  successMessage?: string;
+  /** Show the opaque random reference ticket ID on success. Defaults to false (still passed to onSuccess). */
+  showReference?: boolean;
+  /** Show the Severity selector chips. Defaults to false for cleaner public-facing forms. */
+  showSeverity?: boolean;
+  /** Show the subtle "Powered by BugDrop" footer credit. Defaults to true. */
+  showBranding?: boolean;
   /** Start with the dialog open. */
   defaultOpen?: boolean;
   /** Enable Alt+Shift+B keyboard shortcut. Defaults to true. */
@@ -70,10 +86,10 @@ export interface BugDropProps {
 }
 
 const CATEGORIES: Array<{ value: BugCategory; label: string }> = [
-  { value: 'bug', label: 'Bug / Broken Feature' },
-  { value: 'ui', label: 'UI / Visual Issue' },
-  { value: 'performance', label: 'Performance' },
-  { value: 'feature', label: 'Feature Request' },
+  { value: 'bug', label: 'Bug' },
+  { value: 'ui', label: 'Visual' },
+  { value: 'performance', label: 'Slow' },
+  { value: 'feature', label: 'Idea' },
   { value: 'other', label: 'Other' },
 ];
 
@@ -84,6 +100,31 @@ const SEVERITIES: Array<{ value: 'low' | 'medium' | 'high' | 'critical'; label: 
   { value: 'critical', label: 'Critical' },
 ];
 
+function formatFriendlyError(err: unknown): string {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'You appear to be offline. Please check your internet connection and try again.';
+  }
+  if (err instanceof BugDropApiError) {
+    if (err.status === 413) {
+      return 'Your screenshots are too large to send together. Try removing one or cropping smaller.';
+    }
+    if (err.status === 429) {
+      return 'Too many reports sent in a short time. Please wait a minute and try again.';
+    }
+    if (err.status === 403) {
+      return 'This site is not allowed to send reports right now. Please contact support.';
+    }
+    if (err.status >= 500) {
+      return 'We could not send your report right now. Please try again in a moment.';
+    }
+    return err.message;
+  }
+  if (err instanceof TypeError) {
+    return 'Could not reach the feedback service. Please check your connection and try again.';
+  }
+  return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+}
+
 export function BugDrop({
   endpoint,
   projectKey,
@@ -91,6 +132,13 @@ export function BugDrop({
   theme = 'auto',
   accentColor,
   buttonLabel = 'Report issue',
+  dialogTitle = 'Report an issue',
+  dialogSubtitle = 'Help us improve by sharing what happened.',
+  successTitle = 'Thanks for letting us know!',
+  successMessage = 'We received your report and will take a look shortly.',
+  showReference = false,
+  showSeverity = false,
+  showBranding = true,
   defaultOpen = false,
   keyboardShortcut = true,
   captureConsoleErrors = true,
@@ -109,10 +157,14 @@ export function BugDrop({
   );
   const consoleBufferRef = useRef<ConsoleErrorBuffer | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selectingArea, setSelectingArea] = useState(false);
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const posStorageKey = `bugdrop:trigger-pos:${projectKey}`;
   const collapseStorageKey = `bugdrop:trigger-collapsed:${projectKey}`;
@@ -183,7 +235,7 @@ export function BugDrop({
     const wrap = triggerWrapRef.current;
     if (!wrap) return;
 
-    // Never call setPointerCapture on pointerdown — that steals the click event from the inner <button>.
+    // Never call setPointerCapture on pointerdown — that steals click from the inner <button>.
     const rect = wrap.getBoundingClientRect();
     const state = {
       pointerId: e.pointerId,
@@ -274,6 +326,10 @@ export function BugDrop({
   const [submitResult, setSubmitResult] = useState<BugDropSubmitResult | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
 
+  const hasDraft = Boolean(
+    !submitResult && (title.trim().length > 0 || description.trim().length > 0 || screenshots.length > 0),
+  );
+
   useEffect(() => {
     if (!captureConsoleErrors) return;
     const buffer = new ConsoleErrorBuffer(BUGDROP_CONSTANTS.MAX_CONSOLE_ERRORS);
@@ -285,20 +341,39 @@ export function BugDrop({
     };
   }, [captureConsoleErrors]);
 
+  // Focus title field when opening the report form for snappy keyboard UX.
+  useEffect(() => {
+    if (isOpen && !editingShotId && !submitResult && !capturing) {
+      const id = setTimeout(() => titleInputRef.current?.focus(), 40);
+      return () => clearTimeout(id);
+    }
+  }, [capturing, editingShotId, isOpen, submitResult]);
+
   const openWidget = useCallback(() => {
     setEnvInfo(collectEnvironmentInfo());
     setConsoleErrors(captureConsoleErrors ? consoleBufferRef.current?.getEntries() ?? [] : []);
     setError(null);
     setSubmitResult(null);
+    setConfirmDiscard(false);
     setCopiedRef(false);
     setIsOpen(true);
   }, [captureConsoleErrors]);
 
-  const closeWidget = useCallback(() => {
+  const closeImmediately = useCallback(() => {
     setIsOpen(false);
     setSelectingArea(false);
     setEditingShotId(null);
+    setConfirmDiscard(false);
+    setTimeout(() => triggerBtnRef.current?.focus(), 0);
   }, []);
+
+  const requestClose = useCallback(() => {
+    if (hasDraft) {
+      setConfirmDiscard(true);
+      return;
+    }
+    closeImmediately();
+  }, [closeImmediately, hasDraft]);
 
   const resetForm = useCallback(() => {
     setTitle('');
@@ -310,6 +385,7 @@ export function BugDrop({
     setHoneypot('');
     setScreenshots([]);
     setShowDetails(false);
+    setConfirmDiscard(false);
     setError(null);
     setSubmitResult(null);
     setCopiedRef(false);
@@ -321,7 +397,7 @@ export function BugDrop({
       if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         if (isOpen) {
-          closeWidget();
+          requestClose();
         } else {
           openWidget();
         }
@@ -331,13 +407,13 @@ export function BugDrop({
         } else if (editingShotId) {
           setEditingShotId(null);
         } else if (isOpen) {
-          closeWidget();
+          requestClose();
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeWidget, editingShotId, isOpen, keyboardShortcut, openWidget, selectingArea]);
+  }, [editingShotId, isOpen, keyboardShortcut, openWidget, requestClose, selectingArea]);
 
   const addScreenshot = useCallback((shot: ScreenshotItem, openInEditor = false) => {
     setScreenshots((prev) => {
@@ -365,15 +441,13 @@ export function BugDrop({
     }
     setCapturing(true);
     try {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
       const shot = await captureDomScreenshot();
       addScreenshot(shot, true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Page capture failed (${err.message}). Try "Screen Capture" or upload an image.`
-          : 'Page capture failed. Try "Screen Capture" or upload an image.',
-      );
+    } catch {
+      setError('Could not capture this page automatically. Try "Screen" or upload an image.');
     } finally {
       setCapturing(false);
       setIsOpen(true);
@@ -402,12 +476,8 @@ export function BugDrop({
         height: rect.height * scaleY,
       });
       addScreenshot(cropped, true);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `Area capture failed (${err.message}). Try "Screen Capture" or upload an image.`
-          : 'Area capture failed. Try "Screen Capture" or upload an image.',
-      );
+    } catch {
+      setError('Could not capture the selected area. Try "Screen" or upload an image.');
     } finally {
       setCapturing(false);
       setIsOpen(true);
@@ -425,9 +495,8 @@ export function BugDrop({
     try {
       const shot = await captureScreenScreenshot();
       addScreenshot(shot, true);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Screen capture was cancelled.';
-      setError(msg);
+    } catch {
+      setError('Screen capture was cancelled or is not available in this browser.');
     } finally {
       setCapturing(false);
       setIsOpen(true);
@@ -446,7 +515,7 @@ export function BugDrop({
         const shot = await fileToScreenshot(file);
         addScreenshot(shot);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load image file.');
+        setError(err instanceof Error ? err.message : 'Could not load that image file.');
       }
     }
   };
@@ -468,19 +537,30 @@ export function BugDrop({
     }
   };
 
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    if (e.dataTransfer?.files?.length) {
+      void handleFiles(e.dataTransfer.files);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (title.trim().length < 3) {
-      setError('Please enter a short issue title (at least 3 characters).');
+      setError('Please enter a short summary (at least 3 characters).');
+      titleInputRef.current?.focus();
       return;
     }
     if (description.trim().length < 5) {
-      setError('Please describe the issue (at least 5 characters).');
+      setError('Please tell us a little more about what happened.');
       return;
     }
 
     setSubmitting(true);
     setError(null);
+    setConfirmDiscard(false);
     try {
       const turnstileToken = getTurnstileToken ? await getTurnstileToken() : undefined;
       const result = await client.submitReport({
@@ -503,7 +583,7 @@ export function BugDrop({
         metadata,
       });
 
-      // Immediately clear screenshots & form draft so reopening or "Report another" is always fresh.
+      // Immediately clear screenshots & draft so reopening or "Report another" is always fresh.
       setTitle('');
       setDescription('');
       setCategory('bug');
@@ -517,9 +597,9 @@ export function BugDrop({
       setSubmitResult(result);
       onSuccess?.(result);
     } catch (err) {
-      const errorObj = err instanceof Error ? err : new Error('Failed to submit bug report.');
-      setError(errorObj.message);
-      onError?.(errorObj);
+      const message = formatFriendlyError(err);
+      setError(message);
+      onError?.(err instanceof Error ? err : new Error(message));
     } finally {
       setSubmitting(false);
     }
@@ -547,11 +627,7 @@ export function BugDrop({
             type="button"
             className="bd-edge-tab"
             data-side={dockedSide}
-            style={
-              dragPos
-                ? { top: `${dragPos.y}px`, bottom: 'auto' }
-                : undefined
-            }
+            style={dragPos ? { top: `${dragPos.y}px`, bottom: 'auto' } : undefined}
             onClick={() => setCollapsedPersisted(false)}
             aria-label="Show report issue button"
             title={`Show ${buttonLabel}`}
@@ -581,6 +657,7 @@ export function BugDrop({
             onDoubleClick={draggable ? resetDragPosition : undefined}
           >
             <button
+              ref={triggerBtnRef}
               type="button"
               className="bd-trigger"
               data-position={position}
@@ -659,10 +736,10 @@ export function BugDrop({
             className="bd-backdrop"
             role="dialog"
             aria-modal="true"
-            aria-label="Report an issue"
+            aria-labelledby="bd-dialog-title"
             onPaste={handlePaste}
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) closeWidget();
+              if (e.target === e.currentTarget) requestClose();
             }}
           >
             <div className="bd-dialog">
@@ -677,15 +754,17 @@ export function BugDrop({
                     </svg>
                   </div>
                   <div>
-                    <h2 className="bd-heading">Report an Issue</h2>
-                    <p className="bd-subheading">Sent directly to the project&apos;s issue tracker</p>
+                    <h2 id="bd-dialog-title" className="bd-heading">
+                      {dialogTitle}
+                    </h2>
+                    <p className="bd-subheading">{dialogSubtitle}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   className="bd-icon-btn"
-                  onClick={closeWidget}
-                  aria-label="Close bug reporter"
+                  onClick={requestClose}
+                  aria-label="Close"
                 >
                   ✕
                 </button>
@@ -699,30 +778,32 @@ export function BugDrop({
                         <path d="M20 6 9 17l-5-5" />
                       </svg>
                     </div>
-                    <h3 className="bd-success-title">Report received — thank you!</h3>
-                    <p className="bd-success-desc">
-                      Our team has received your feedback and will look into it shortly.
-                      You can safely close this window.
-                    </p>
-                    <button
-                      type="button"
-                      className="bd-ref-pill"
-                      onClick={() => {
-                        void navigator.clipboard?.writeText(submitResult.id);
-                        setCopiedRef(true);
-                        setTimeout(() => setCopiedRef(false), 1800);
-                      }}
-                      title="Copy reference ID"
-                    >
-                      <span className="bd-ref-pill-tag">Ref</span>
-                      <span>{submitResult.id}</span>
-                      {submitResult.issueNumber !== undefined && (
-                        <span className="bd-ref-pill-tag">#{submitResult.issueNumber}</span>
-                      )}
-                      <span className="bd-ref-pill-tag" style={{ color: copiedRef ? 'var(--bd-success)' : undefined }}>
-                        {copiedRef ? 'Copied!' : 'Copy'}
-                      </span>
-                    </button>
+                    <h3 className="bd-success-title">{successTitle}</h3>
+                    <p className="bd-success-desc">{successMessage}</p>
+                    {showReference && (
+                      <button
+                        type="button"
+                        className="bd-ref-pill"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(submitResult.id);
+                          setCopiedRef(true);
+                          setTimeout(() => setCopiedRef(false), 1800);
+                        }}
+                        title="Copy reference ID"
+                      >
+                        <span className="bd-ref-pill-tag">Ref</span>
+                        <span>{submitResult.id}</span>
+                        {submitResult.issueNumber !== undefined && (
+                          <span className="bd-ref-pill-tag">#{submitResult.issueNumber}</span>
+                        )}
+                        <span
+                          className="bd-ref-pill-tag"
+                          style={{ color: copiedRef ? 'var(--bd-success)' : undefined }}
+                        >
+                          {copiedRef ? 'Copied!' : 'Copy'}
+                        </span>
+                      </button>
+                    )}
                     {submitResult.issueUrl && (
                       <a
                         href={submitResult.issueUrl}
@@ -731,14 +812,18 @@ export function BugDrop({
                         className="bd-btn bd-btn--sm"
                         style={{ textDecoration: 'none', marginTop: 4 }}
                       >
-                        View GitHub Issue
+                        View Issue
                       </a>
                     )}
                     <div className="bd-editor-group" style={{ marginTop: 14 }}>
                       <button type="button" className="bd-btn" onClick={resetForm}>
                         Report another
                       </button>
-                      <button type="button" className="bd-btn bd-btn--primary" onClick={closeWidget}>
+                      <button
+                        type="button"
+                        className="bd-btn bd-btn--primary"
+                        onClick={closeImmediately}
+                      >
                         Done
                       </button>
                     </div>
@@ -760,9 +845,10 @@ export function BugDrop({
 
                     <div className="bd-field">
                       <label className="bd-label" htmlFor="bd-title">
-                        Title
+                        Summary
                       </label>
                       <input
+                        ref={titleInputRef}
                         id="bd-title"
                         type="text"
                         required
@@ -777,7 +863,7 @@ export function BugDrop({
 
                     <div className="bd-field">
                       <label className="bd-label" htmlFor="bd-description">
-                        Description
+                        What happened?
                       </label>
                       <textarea
                         id="bd-description"
@@ -785,51 +871,49 @@ export function BugDrop({
                         minLength={5}
                         maxLength={10000}
                         className="bd-textarea"
-                        placeholder="What happened? What did you expect to happen?"
+                        placeholder="Describe what you saw and what you expected…"
                         value={description}
                         onChange={(e) => setDescription(e.target.value)}
                       />
                     </div>
 
-                    <div className="bd-row">
-                      <div className="bd-field">
-                        <label className="bd-label" htmlFor="bd-category">
-                          Category
-                        </label>
-                        <select
-                          id="bd-category"
-                          className="bd-select"
-                          value={category}
-                          onChange={(e) => setCategory(e.target.value as BugCategory)}
-                        >
-                          {CATEGORIES.map((c) => (
-                            <option key={c.value} value={c.value}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="bd-field">
-                        <label className="bd-label" htmlFor="bd-severity">
-                          Severity
-                        </label>
-                        <select
-                          id="bd-severity"
-                          className="bd-select"
-                          value={severity}
-                          onChange={(e) =>
-                            setSeverity(e.target.value as 'low' | 'medium' | 'high' | 'critical')
-                          }
-                        >
-                          {SEVERITIES.map((s) => (
-                            <option key={s.value} value={s.value}>
-                              {s.label}
-                            </option>
-                          ))}
-                        </select>
+                    <div className="bd-field">
+                      <span className="bd-label">Category</span>
+                      <div className="bd-chips" role="radiogroup" aria-label="Category">
+                        {CATEGORIES.map((c) => (
+                          <button
+                            key={c.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={category === c.value}
+                            className={`bd-chip ${category === c.value ? 'bd-chip--active' : ''}`}
+                            onClick={() => setCategory(c.value)}
+                          >
+                            {c.label}
+                          </button>
+                        ))}
                       </div>
                     </div>
+
+                    {showSeverity && (
+                      <div className="bd-field">
+                        <span className="bd-label">Severity</span>
+                        <div className="bd-chips" role="radiogroup" aria-label="Severity">
+                          {SEVERITIES.map((s) => (
+                            <button
+                              key={s.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={severity === s.value}
+                              className={`bd-chip ${severity === s.value ? 'bd-chip--active' : ''}`}
+                              onClick={() => setSeverity(s.value)}
+                            >
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="bd-row">
                       <div className="bd-field">
@@ -865,85 +949,98 @@ export function BugDrop({
                       <label className="bd-label">
                         Screenshots{' '}
                         <span className="bd-optional">
-                          ({screenshots.length}/{BUGDROP_CONSTANTS.MAX_SCREENSHOTS} · paste or capture)
+                          ({screenshots.length}/{BUGDROP_CONSTANTS.MAX_SCREENSHOTS})
                         </span>
                       </label>
-                      <div className="bd-shot-actions">
-                        <button
-                          type="button"
-                          className="bd-btn bd-btn--sm"
-                          disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                          onClick={() => void handleCapturePage(false)}
-                        >
-                          Capture Page
-                        </button>
-                        <button
-                          type="button"
-                          className="bd-btn bd-btn--sm"
-                          disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                          onClick={() => void handleCapturePage(true)}
-                        >
-                          Select Area
-                        </button>
-                        <button
-                          type="button"
-                          className="bd-btn bd-btn--sm"
-                          disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                          onClick={() => void handleScreenCapture()}
-                        >
-                          Screen Capture
-                        </button>
-                        <button
-                          type="button"
-                          className="bd-btn bd-btn--sm"
-                          disabled={screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          Upload Image
-                        </button>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          multiple
-                          hidden
-                          onChange={(e) => {
-                            if (e.target.files) {
-                              void handleFiles(e.target.files);
-                              e.target.value = '';
-                            }
-                          }}
-                        />
-                      </div>
-
-                      {screenshots.length > 0 && (
-                        <div className="bd-shot-grid">
-                          {screenshots.map((shot) => (
-                            <div key={shot.id} className="bd-shot-card">
-                              <img src={shot.dataUrl} alt={shot.filename} />
-                              <div className="bd-shot-overlay">
-                                <button
-                                  type="button"
-                                  className="bd-shot-mini-btn"
-                                  onClick={() => setEditingShotId(shot.id)}
-                                >
-                                  Annotate
-                                </button>
-                                <button
-                                  type="button"
-                                  className="bd-shot-mini-btn bd-shot-mini-btn--danger"
-                                  aria-label={`Remove ${shot.filename}`}
-                                  onClick={() =>
-                                    setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
-                                  }
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            </div>
-                          ))}
+                      <div
+                        className={`bd-dropzone ${isDragOver ? 'bd-dropzone--active' : ''}`}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setIsDragOver(true);
+                        }}
+                        onDragLeave={() => setIsDragOver(false)}
+                        onDrop={handleDrop}
+                      >
+                        <div className="bd-shot-actions">
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm"
+                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => void handleCapturePage(false)}
+                          >
+                            {capturing ? 'Capturing…' : 'Capture Page'}
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm"
+                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => void handleCapturePage(true)}
+                          >
+                            Select Area
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm"
+                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => void handleScreenCapture()}
+                          >
+                            Screen
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm"
+                            disabled={screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            Upload
+                          </button>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                void handleFiles(e.target.files);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
                         </div>
-                      )}
+                        <p className="bd-dropzone-hint">
+                          Drag &amp; drop an image here or press Ctrl+V to paste a screenshot.
+                        </p>
+
+                        {screenshots.length > 0 && (
+                          <div className="bd-shot-grid" style={{ marginTop: 10 }}>
+                            {screenshots.map((shot) => (
+                              <div key={shot.id} className="bd-shot-card">
+                                <img src={shot.dataUrl} alt={shot.filename} />
+                                <div className="bd-shot-overlay">
+                                  <button
+                                    type="button"
+                                    className="bd-shot-mini-btn"
+                                    onClick={() => setEditingShotId(shot.id)}
+                                  >
+                                    Annotate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="bd-shot-mini-btn bd-shot-mini-btn--danger"
+                                    aria-label={`Remove ${shot.filename}`}
+                                    onClick={() =>
+                                      setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
+                                    }
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="bd-details">
@@ -953,10 +1050,10 @@ export function BugDrop({
                         onClick={() => setShowDetails((prev) => !prev)}
                       >
                         <span>
-                          Technical details included
-                          {consoleErrors.length > 0 ? ` (${consoleErrors.length} console errors)` : ''}
+                          Page &amp; browser info included
+                          {consoleErrors.length > 0 ? ` (${consoleErrors.length} error log${consoleErrors.length === 1 ? '' : 's'})` : ''}
                         </span>
-                        <span>{showDetails ? 'Hide' : 'Preview'}</span>
+                        <span>{showDetails ? 'Hide' : 'View'}</span>
                       </button>
                       {showDetails && (
                         <pre className="bd-details-pre">
@@ -976,6 +1073,34 @@ export function BugDrop({
                     </div>
                   </div>
 
+                  {confirmDiscard && (
+                    <div className="bd-draft-bar" role="alertdialog" aria-label="Discard draft confirmation">
+                      <span>
+                        <strong>Discard this draft?</strong> Your message will be cleared.
+                      </span>
+                      <div className="bd-editor-group">
+                        <button
+                          type="button"
+                          className="bd-btn bd-btn--sm"
+                          onClick={() => setConfirmDiscard(false)}
+                        >
+                          Keep editing
+                        </button>
+                        <button
+                          type="button"
+                          className="bd-btn bd-btn--sm"
+                          style={{ color: 'var(--bd-danger)', borderColor: 'var(--bd-danger)' }}
+                          onClick={() => {
+                            resetForm();
+                            closeImmediately();
+                          }}
+                        >
+                          Discard
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {error && (
                     <div
                       style={{
@@ -992,12 +1117,12 @@ export function BugDrop({
                   )}
 
                   <div className="bd-footer">
-                    <span className="bd-hint">Powered by BugDrop</span>
+                    <span className="bd-hint">{showBranding ? 'Powered by BugDrop' : ''}</span>
                     <div className="bd-editor-group">
                       <button
                         type="button"
                         className="bd-btn"
-                        onClick={closeWidget}
+                        onClick={requestClose}
                         disabled={submitting}
                       >
                         Cancel
@@ -1013,7 +1138,7 @@ export function BugDrop({
                             Sending…
                           </>
                         ) : (
-                          'Submit Report'
+                          'Send report'
                         )}
                       </button>
                     </div>

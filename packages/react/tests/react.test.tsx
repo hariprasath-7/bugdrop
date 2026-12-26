@@ -153,10 +153,11 @@ describe('<BugDrop />', () => {
     });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(shadow.textContent).toContain('Report received — thank you!');
-    expect(shadow.textContent).toContain('bd-abc123');
+    expect(shadow.textContent).toContain('Thanks for letting us know!');
+    // Reference pill is hidden by default for cleaner end-user UX.
+    expect(shadow.textContent).not.toContain('bd-abc123');
     expect(shadow.textContent).not.toContain('Issue #');
-    expect(shadow.textContent).not.toContain('View GitHub Issue');
+    expect(shadow.textContent).not.toContain('View Issue');
 
     // Clicking "Report another" opens a completely cleared form with no leftover screenshots/text.
     const anotherBtn = Array.from(shadow.querySelectorAll('button')).find((b) =>
@@ -168,6 +169,44 @@ describe('<BugDrop />', () => {
       expect((shadow.querySelector('#bd-title') as HTMLInputElement).value).toBe('');
       expect((shadow.querySelector('#bd-description') as HTMLTextAreaElement).value).toBe('');
       expect(shadow.querySelectorAll('.bd-shot-card')).toHaveLength(0);
+    });
+  });
+
+  it('supports white-label props, category chips, optional severity/reference, and discard-draft guard', async () => {
+    render(
+      <BugDrop
+        endpoint="http://localhost:8787"
+        projectKey="wl-test"
+        defaultOpen
+        showSeverity
+        showReference
+        showBranding={false}
+        dialogTitle="Share feedback"
+      />,
+    );
+
+    const shadow = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    expect(shadow.textContent).toContain('Share feedback');
+    expect(shadow.textContent).not.toContain('Powered by BugDrop');
+    expect(shadow.querySelector('[aria-label="Category"]')).not.toBeNull();
+    expect(shadow.querySelector('[aria-label="Severity"]')).not.toBeNull();
+
+    // Typing a draft triggers discard confirmation on close.
+    fireEvent.change(shadow.querySelector('#bd-title') as HTMLInputElement, {
+      target: { value: 'Draft title' },
+    });
+    fireEvent.click(shadow.querySelector('[aria-label="Close"]') as HTMLButtonElement);
+    await waitFor(() => {
+      expect(shadow.textContent).toContain('Discard this draft?');
+    });
+
+    fireEvent.click(
+      Array.from(shadow.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Keep editing'),
+      ) as HTMLButtonElement,
+    );
+    await waitFor(() => {
+      expect(shadow.querySelector('.bd-dialog')).not.toBeNull();
     });
   });
 });
