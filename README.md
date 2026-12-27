@@ -37,7 +37,8 @@ No backend deployment required to try BugDrop:
 
 1. Open the **[BugDrop Dashboard](https://bugdrop-dashboard.vercel.app)** and click **Continue with GitHub**.
 2. Install the **BugDrop1** GitHub App on any private (or public) repository.
-3. Click **+ New Project**, add your website's domain (e.g. `https://myapp.com`), and copy your ready-made snippet for **React / Next.js**, **HTML `<script>`**, or **Vanilla JS**.
+3. Click **+ New Project** (repo homepage URLs auto-fill `allowedOrigins`), copy your snippet for **React / Next.js**, **HTML `<script>`**, or **Vanilla JS** — or click **Copy AI Setup Prompt** and paste it into your editor.
+4. Click **Send Test Issue** on your project page to verify reports land in your GitHub repo immediately.
 
 > **Free tier:** up to **5 projects** on the hosted backend (`https://bugdrop-server.vercel.app`). Need unlimited projects or full data control? [Self-host `bugdrop-server`](#setting-up-the-backend-bugdrop-server).
 
@@ -341,7 +342,7 @@ BugDrop keeps all GitHub credentials off the client. To receive reports in your 
 1. Create a GitHub App with repository permissions:
    - **Issues**: Read & write
    - **Contents**: Read & write *(creates an orphan `bugdrop-assets` branch for screenshots)*
-2. Install the GitHub App on your private repository and generate a `.pem` key under **Credentials → Key pairs → New key**.
+2. Install the GitHub App on your private repository, upload a square **Logo** under **General → Display information**, and generate a `.pem` key under **Credentials → Key pairs → New key**.
 3. Deploy [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server) to **Vercel** (zero-config Container/Hono) or **Docker** with:
    - `GITHUB_APP_ID`
    - `GITHUB_APP_PRIVATE_KEY`
