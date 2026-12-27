@@ -100,6 +100,15 @@ const SEVERITIES: Array<{ value: 'low' | 'medium' | 'high' | 'critical'; label: 
   { value: 'critical', label: 'Critical' },
 ];
 
+function supportsDesktopScreenCapture(): boolean {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
+  if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') return false;
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+    return false;
+  }
+  return true;
+}
+
 function formatFriendlyError(err: unknown): string {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return 'You appear to be offline. Please check your internet connection and try again.';
@@ -319,6 +328,8 @@ export function BugDrop({
   const [envInfo, setEnvInfo] = useState<EnvironmentInfo>(() => collectEnvironmentInfo());
   const [consoleErrors, setConsoleErrors] = useState<ConsoleErrorEntry[]>([]);
   const [showDetails, setShowDetails] = useState(false);
+  const [showContact, setShowContact] = useState(false);
+  const canScreenCapture = useMemo(() => supportsDesktopScreenCapture(), []);
 
   const [capturing, setCapturing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -385,6 +396,7 @@ export function BugDrop({
     setHoneypot('');
     setScreenshots([]);
     setShowDetails(false);
+    setShowContact(false);
     setConfirmDiscard(false);
     setError(null);
     setSubmitResult(null);
@@ -878,6 +890,128 @@ export function BugDrop({
                     </div>
 
                     <div className="bd-field">
+                      <label className="bd-label">
+                        Screenshots{' '}
+                        <span className="bd-optional">
+                          ({screenshots.length}/{BUGDROP_CONSTANTS.MAX_SCREENSHOTS})
+                        </span>
+                      </label>
+                      <div
+                        className={`bd-dropzone ${isDragOver ? 'bd-dropzone--active' : ''}`}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setIsDragOver(true);
+                        }}
+                        onDragLeave={() => setIsDragOver(false)}
+                        onDrop={handleDrop}
+                      >
+                        <div className="bd-shot-actions">
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm bd-shot-btn"
+                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => void handleCapturePage(false)}
+                            title="Capture full page"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                              <circle cx="12" cy="13" r="3" />
+                            </svg>
+                            <span>{capturing ? 'Capturing…' : 'Capture'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm bd-shot-btn"
+                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => void handleCapturePage(true)}
+                            title="Select an area to capture"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+                              <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+                            </svg>
+                            <span>Area</span>
+                          </button>
+                          {canScreenCapture && (
+                            <button
+                              type="button"
+                              className="bd-btn bd-btn--sm bd-shot-btn"
+                              disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                              onClick={() => void handleScreenCapture()}
+                              title="Capture screen or browser tab"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="2" y="3" width="20" height="14" rx="2" />
+                                <path d="M8 21h8" />
+                                <path d="M12 17v4" />
+                              </svg>
+                              <span>Screen</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm bd-shot-btn"
+                            disabled={screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            onClick={() => fileInputRef.current?.click()}
+                            title="Upload an image"
+                          >
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="17 8 12 3 7 8" />
+                              <line x1="12" y1="3" x2="12" y2="15" />
+                            </svg>
+                            <span>Upload</span>
+                          </button>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            multiple
+                            hidden
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                void handleFiles(e.target.files);
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </div>
+                        <p className="bd-dropzone-hint">
+                          Drop an image or press Ctrl+V to paste.
+                        </p>
+
+                        {screenshots.length > 0 && (
+                          <div className="bd-shot-grid" style={{ marginTop: 8 }}>
+                            {screenshots.map((shot) => (
+                              <div key={shot.id} className="bd-shot-card">
+                                <img src={shot.dataUrl} alt={shot.filename} />
+                                <div className="bd-shot-overlay">
+                                  <button
+                                    type="button"
+                                    className="bd-shot-mini-btn"
+                                    onClick={() => setEditingShotId(shot.id)}
+                                  >
+                                    Annotate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="bd-shot-mini-btn bd-shot-mini-btn--danger"
+                                    aria-label={`Remove ${shot.filename}`}
+                                    onClick={() =>
+                                      setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
+                                    }
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="bd-field">
                       <span className="bd-label">Category</span>
                       <div className="bd-chips" role="radiogroup" aria-label="Category">
                         {CATEGORIES.map((c) => (
@@ -915,132 +1049,62 @@ export function BugDrop({
                       </div>
                     )}
 
-                    <div className="bd-row">
-                      <div className="bd-field">
-                        <label className="bd-label" htmlFor="bd-name">
-                          Name <span className="bd-optional">(optional)</span>
-                        </label>
-                        <input
-                          id="bd-name"
-                          type="text"
-                          className="bd-input"
-                          placeholder="Your name"
-                          value={reporterName}
-                          onChange={(e) => setReporterName(e.target.value)}
-                        />
-                      </div>
-
-                      <div className="bd-field">
-                        <label className="bd-label" htmlFor="bd-email">
-                          Email <span className="bd-optional">(optional)</span>
-                        </label>
-                        <input
-                          id="bd-email"
-                          type="email"
-                          className="bd-input"
-                          placeholder="you@example.com"
-                          value={reporterEmail}
-                          onChange={(e) => setReporterEmail(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="bd-field">
-                      <label className="bd-label">
-                        Screenshots{' '}
-                        <span className="bd-optional">
-                          ({screenshots.length}/{BUGDROP_CONSTANTS.MAX_SCREENSHOTS})
-                        </span>
-                      </label>
-                      <div
-                        className={`bd-dropzone ${isDragOver ? 'bd-dropzone--active' : ''}`}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDragOver(true);
-                        }}
-                        onDragLeave={() => setIsDragOver(false)}
-                        onDrop={handleDrop}
+                    <div className="bd-contact-box">
+                      <button
+                        type="button"
+                        className="bd-contact-toggle"
+                        aria-expanded={showContact}
+                        onClick={() => setShowContact((prev) => !prev)}
                       >
-                        <div className="bd-shot-actions">
-                          <button
-                            type="button"
-                            className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => void handleCapturePage(false)}
-                          >
-                            {capturing ? 'Capturing…' : 'Capture Page'}
-                          </button>
-                          <button
-                            type="button"
-                            className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => void handleCapturePage(true)}
-                          >
-                            Select Area
-                          </button>
-                          <button
-                            type="button"
-                            className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => void handleScreenCapture()}
-                          >
-                            Screen
-                          </button>
-                          <button
-                            type="button"
-                            className="bd-btn bd-btn--sm"
-                            disabled={screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => fileInputRef.current?.click()}
-                          >
-                            Upload
-                          </button>
-                          <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            multiple
-                            hidden
-                            onChange={(e) => {
-                              if (e.target.files) {
-                                void handleFiles(e.target.files);
-                                e.target.value = '';
-                              }
-                            }}
-                          />
-                        </div>
-                        <p className="bd-dropzone-hint">
-                          Drag &amp; drop an image here or press Ctrl+V to paste a screenshot.
-                        </p>
-
-                        {screenshots.length > 0 && (
-                          <div className="bd-shot-grid" style={{ marginTop: 10 }}>
-                            {screenshots.map((shot) => (
-                              <div key={shot.id} className="bd-shot-card">
-                                <img src={shot.dataUrl} alt={shot.filename} />
-                                <div className="bd-shot-overlay">
-                                  <button
-                                    type="button"
-                                    className="bd-shot-mini-btn"
-                                    onClick={() => setEditingShotId(shot.id)}
-                                  >
-                                    Annotate
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="bd-shot-mini-btn bd-shot-mini-btn--danger"
-                                    aria-label={`Remove ${shot.filename}`}
-                                    onClick={() =>
-                                      setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
-                                    }
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
+                        <span className="bd-contact-toggle-label">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                            <circle cx="12" cy="7" r="4" />
+                          </svg>
+                          {reporterName.trim() || reporterEmail.trim() ? (
+                            <span>
+                              Contact:{' '}
+                              <strong>{reporterName.trim() || reporterEmail.trim()}</strong>
+                            </span>
+                          ) : (
+                            <span className="bd-optional">Add your name / email (optional)</span>
+                          )}
+                        </span>
+                        <span className="bd-contact-toggle-action">
+                          {showContact ? 'Hide' : reporterName.trim() || reporterEmail.trim() ? 'Edit' : 'Add'}
+                        </span>
+                      </button>
+                      {showContact && (
+                        <div className="bd-row bd-contact-fields">
+                          <div className="bd-field">
+                            <label className="bd-label" htmlFor="bd-name">
+                              Name <span className="bd-optional">(optional)</span>
+                            </label>
+                            <input
+                              id="bd-name"
+                              type="text"
+                              className="bd-input"
+                              placeholder="Your name"
+                              value={reporterName}
+                              onChange={(e) => setReporterName(e.target.value)}
+                            />
                           </div>
-                        )}
-                      </div>
+
+                          <div className="bd-field">
+                            <label className="bd-label" htmlFor="bd-email">
+                              Email <span className="bd-optional">(optional)</span>
+                            </label>
+                            <input
+                              id="bd-email"
+                              type="email"
+                              className="bd-input"
+                              placeholder="you@example.com"
+                              value={reporterEmail}
+                              onChange={(e) => setReporterEmail(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     <div className="bd-details">

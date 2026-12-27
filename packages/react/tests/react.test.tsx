@@ -209,4 +209,31 @@ describe('<BugDrop />', () => {
       expect(shadow.querySelector('.bd-dialog')).not.toBeNull();
     });
   });
+
+  it('places Screenshots above Category and collapses optional contact fields by default', () => {
+    render(
+      <BugDrop
+        endpoint="http://localhost:8787"
+        projectKey="layout-test"
+        defaultOpen
+        defaultReporter={{ name: 'Hari' }}
+      />,
+    );
+
+    const shadow = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    const dropzone = shadow.querySelector('.bd-dropzone')!;
+    const categoryGroup = shadow.querySelector('[aria-label="Category"]')!;
+    expect(
+      Boolean(dropzone.compareDocumentPosition(categoryGroup) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    const contactToggle = shadow.querySelector('.bd-contact-toggle') as HTMLButtonElement;
+    expect(contactToggle).not.toBeNull();
+    expect(contactToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(contactToggle.textContent).toContain('Hari');
+    expect(shadow.querySelector('#bd-name')).toBeNull();
+
+    fireEvent.click(contactToggle);
+    expect(shadow.querySelector('#bd-name')).not.toBeNull();
+  });
 });

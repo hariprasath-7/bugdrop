@@ -164,4 +164,29 @@ describe('@bugdrop-js/vanilla', () => {
     instance.open();
     expect(shadow.querySelector('.bd-dialog')).not.toBeNull();
   });
+
+  it('places Screenshots above Category and collapses optional contact fields by default', () => {
+    instance = initBugDrop({
+      endpoint: 'https://bugdrop.example.com',
+      projectKey: 'layout-app',
+      defaultReporter: { name: 'Hari' },
+      captureConsoleErrors: false,
+    });
+
+    instance.open();
+    const shadow = getShadowRoot();
+    const dropzone = shadow.querySelector('.bd-dropzone')!;
+    const categoryGroup = shadow.querySelector('[aria-label="Category"]')!;
+    expect(
+      Boolean(dropzone.compareDocumentPosition(categoryGroup) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    const contactToggle = shadow.querySelector('.bd-contact-toggle') as HTMLButtonElement;
+    expect(contactToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(contactToggle.textContent).toContain('Hari');
+    expect(shadow.querySelector('#bd-name')).toBeNull();
+
+    contactToggle.click();
+    expect(shadow.querySelector('#bd-name')).not.toBeNull();
+  });
 });

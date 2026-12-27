@@ -1,6 +1,6 @@
 {
   "name": "@bugdrop-js/vanilla",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-framework BugDrop bug-reporting widget for plain HTML, Vue, Svelte, Angular, WordPress, and Webflow.",
   "license": "MIT",
   "author": "Hariprasath",
@@ -40,7 +40,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bugdrop-js/core": "^0.2.1"
+    "@bugdrop-js/core": "^0.2.2"
   },
   "devDependencies": {
     "tsup": "^8.3.5",
