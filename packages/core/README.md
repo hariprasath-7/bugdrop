@@ -46,8 +46,8 @@ uninstall();
 
 ## Exports
 
-- **Client:** `BugDropClient`, `BugDropApiError`
-- **Diagnostics:** `collectEnvironmentInfo`, `ConsoleErrorBuffer`
+- **Client:** `BugDropClient` (incl. `reportError()`), `BugDropApiError`
+- **Diagnostics:** `collectEnvironmentInfo`, `ConsoleErrorBuffer`, `NetworkErrorBuffer`, `BreadcrumbBuffer`, `redactUrl`, `matchesExcludePath`
 - **Screenshots:** `captureDomScreenshot`, `captureScreenScreenshot`, `cropScreenshot`, `fileToScreenshot`, `dataUrlToScreenshot`, `compressCanvasToScreenshot`
 - **Annotations:** `renderAnnotationsOnCanvas`, `flattenAnnotationsToScreenshot`, `normalizeRect`
 - **Styles:** `BUGDROP_SHADOW_CSS`
@@ -55,7 +55,7 @@ uninstall();
 
 ## Full Documentation
 
-See **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)** and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
+See **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)**, **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**, and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
 
 ## License
 

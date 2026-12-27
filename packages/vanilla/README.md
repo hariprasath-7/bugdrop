@@ -2,6 +2,8 @@
 
 Zero-framework BugDrop widget for **plain HTML, Vue, Svelte, Angular, WordPress, Webflow, Shopify**, or any website — with full feature parity with `@bugdrop-js/react` inside an isolated **Shadow DOM**.
 
+Get your `projectKey` in 30 seconds at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** (free up to 5 projects), or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+
 ## Option 1: Single `<script>` Tag (Zero Build Tools)
 
 Paste this right before `</body>`:
@@ -34,6 +36,10 @@ Paste this right before `</body>`:
 | `data-draggable` | `true` | Set `"false"` to disable dragging. |
 | `data-collapsible` | `true` | Set `"false"` to disable edge-tab tucking. |
 | `data-keyboard-shortcut` | `true` | Set `"false"` to disable `Alt+Shift+B`. |
+| `data-enabled` | `true` | Set `"false"` to disable the widget. |
+| `data-exclude-paths` | `undefined` | Comma-separated routes to hide on (e.g. `"/login,/auth/*"`). |
+| `data-capture-network-errors` | `true` | Set `"false"` to disable failed `fetch`/XHR capture. |
+| `data-capture-breadcrumbs` | `true` | Set `"false"` to disable route/click breadcrumbs. |
 
 You can also call `window.BugDrop.initBugDrop({ ... })` programmatically.
 
@@ -56,12 +62,13 @@ const bugdrop = initBugDrop({
 // Programmatic control:
 // bugdrop.open();
 // bugdrop.close();
+// await bugdrop.reportError(err, { severity: 'high' });
 // bugdrop.destroy();
 ```
 
 ## Full Documentation
 
-See **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)** and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
+See **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)**, **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**, and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
 
 ## License
 

@@ -1,8 +1,21 @@
 # BugDrop
 
-A lightweight, Shadow DOM-isolated bug-reporting widget that sends user feedback, annotated screenshots, environment details, and console errors straight to **private GitHub repositories** via [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+A lightweight, Shadow DOM-isolated bug-reporting widget that sends user feedback, annotated screenshots, environment details, console errors, failed network requests, and safe user breadcrumbs straight to **private GitHub repositories** via [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
 
 No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → GitHub loop.
+
+## Live Links
+
+| Resource | URL |
+| --- | --- |
+| **Dashboard (Hosted)** | https://bugdrop-dashboard.vercel.app |
+| **Backend API (`bugdrop-server`)** | https://bugdrop-server.vercel.app/health |
+| **React / Next.js package** | https://www.npmjs.com/package/@bugdrop-js/react |
+| **Vanilla / HTML `<script>` package** | https://www.npmjs.com/package/@bugdrop-js/vanilla |
+| **Core SDK** | https://www.npmjs.com/package/@bugdrop-js/core |
+| **CDN `<script>` bundle** | `https://unpkg.com/@bugdrop-js/vanilla/dist/bugdrop.global.js` |
+| **Dashboard Repo** | https://github.com/hariprasath-7/bugdrop-dashboard- |
+| **Server Repo** | https://github.com/hariprasath-7/bugdrop-server |
 
 ---
 
@@ -335,7 +348,7 @@ BugDrop keeps all GitHub credentials off the client. To receive reports in your 
    - `BUGDROP_CONFIG_JSON` *(or Supabase Postgres via `DATABASE_URL` / `POSTGRES_URL` + `ADMIN_API_KEY`)*
 4. Add your website's exact HTTPS origin to `allowedOrigins` for that `projectKey`.
 
-Optional: manage projects without editing env vars using [`bugdrop-dashboard`](https://github.com/hariprasath-7/bugdrop-dashboard).
+Optional: manage projects without editing env vars using [`bugdrop-dashboard`](https://github.com/hariprasath-7/bugdrop-dashboard-) (hosted live at https://bugdrop-dashboard.vercel.app).
 
 ---
 
@@ -373,8 +386,8 @@ npm run dev:example
 Push a `v*` tag to trigger `.github/workflows/publish.yml` (publishes any package whose current version isn't already on npm, with provenance):
 
 ```bash
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 ## License

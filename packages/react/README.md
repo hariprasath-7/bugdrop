@@ -7,6 +7,10 @@ A lightweight, Shadow DOM-isolated React & Next.js bug-reporting widget that sen
 - Mobile-ready: auto-compacts into a circular icon on `≤ 640px`, lifts `76px` above bottom nav bars, draggable with `localStorage` persistence, and tuckable into a slim edge tab.
 - Built-in screenshot pipeline: **Capture Page**, **Select Area**, **Screen**, **Upload**, **Drag & Drop**, **Ctrl/Cmd+V paste**, plus **Box / Arrow / Draw / Blur / Text / Crop** annotation editor.
 
+## Get Started (30 seconds)
+
+Connect your private GitHub repo at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** to get your `projectKey` (free up to 5 projects), or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+
 ## Install
 
 ```bash
@@ -71,7 +75,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 | `draggable` | `true` | Drag button anywhere (double-click to reset). |
 | `collapsible` | `true` | Allow tucking into a slim edge tab. |
 | `keyboardShortcut` | `true` | Toggle modal with `Alt+Shift+B`. |
+| `enabled` | `true` | Show/enable the widget (e.g. `enabled={Boolean(user)}`). |
+| `excludePaths` | `undefined` | Hide on matching paths (exact `/login`, wildcard `/auth/*`, or `RegExp`). |
 | `captureConsoleErrors` | `true` | Capture capped `console.error` & unhandled rejections. |
+| `captureNetworkErrors` | `true` | Capture failed `fetch`/XHR metadata (secret query params redacted, no bodies/headers). |
+| `captureBreadcrumbs` | `true` | Capture last 25 route changes & safe clicks (never input values). |
 | `defaultReporter` | `undefined` | Prefill `{ name, email }` for signed-in users. |
 | `metadata` | `undefined` | Extra non-sensitive key/value context. |
 | `renderTrigger` | `undefined` | Custom trigger button renderer `({ open, isOpen }) => ReactNode`. |
@@ -92,9 +100,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 />
 ```
 
+## Also Exported: `<BugDropErrorBoundary />`
+
+```tsx
+import { BugDropErrorBoundary } from '@bugdrop-js/react';
+
+<BugDropErrorBoundary
+  endpoint="https://bugdrop-server.vercel.app"
+  projectKey="my-web-app"
+>
+  <YourApp />
+</BugDropErrorBoundary>
+```
+
 ## Full Documentation
 
-See the full guide, self-hosted backend setup (`bugdrop-server`), security details, and troubleshooting at **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**.
+See the full guide, live dashboard ([bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)), self-hosted backend ([bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)), and troubleshooting at **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**.
 
 ## License
 
