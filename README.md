@@ -18,6 +18,18 @@ No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → G
 
 ---
 
+## Get Started in 30 Seconds (Hosted)
+
+No backend deployment required to try BugDrop:
+
+1. Open the **[BugDrop Dashboard](https://bugdrop-dashboard.vercel.app)** and click **Continue with GitHub**.
+2. Install the **BugDrop1** GitHub App on any private (or public) repository.
+3. Click **+ New Project**, add your website's domain (e.g. `https://myapp.com`), and copy your ready-made snippet for **React / Next.js**, **HTML `<script>`**, or **Vanilla JS**.
+
+> **Free tier:** up to **5 projects** on the hosted backend (`https://bugdrop-server.vercel.app`). Need unlimited projects or full data control? [Self-host `bugdrop-server`](#setting-up-the-backend-bugdrop-server).
+
+---
+
 ## Quick Start (React / Vite)
 
 ### 1. Install
@@ -66,7 +78,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
-> **Tip:** Prefer putting your `endpoint` and `projectKey` in environment variables (`VITE_BUGDROP_ENDPOINT` / `NEXT_PUBLIC_BUGDROP_ENDPOINT`). Neither value is a secret — security is enforced on `bugdrop-server` via origin allowlists, rate limiting, and optional Turnstile.
+> **Tip:** Copy your exact `endpoint` and `projectKey` from the [BugDrop Dashboard](https://bugdrop-dashboard.vercel.app) — or put them in environment variables (`VITE_BUGDROP_ENDPOINT` / `NEXT_PUBLIC_BUGDROP_ENDPOINT`). Neither value is a secret; security is enforced on `bugdrop-server` via origin allowlists, rate limiting, and optional Turnstile.
 
 ---
 
