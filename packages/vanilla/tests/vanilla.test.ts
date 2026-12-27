@@ -164,4 +164,39 @@ describe('@bugdrop-js/vanilla', () => {
     instance.open();
     expect(shadow.querySelector('.bd-dialog')).not.toBeNull();
   });
+
+  it('respects enabled: false and excludePaths and supports reportError()', async () => {
+    const disabled = initBugDrop({
+      endpoint: 'https://bugdrop.example.com',
+      projectKey: 'off-app',
+      enabled: false,
+      captureConsoleErrors: false,
+      captureNetworkErrors: false,
+      captureBreadcrumbs: false,
+    });
+    expect(document.querySelector('[data-bugdrop-root="true"]')).toBeNull();
+    disabled.destroy();
+
+    history.pushState({}, '', '/login');
+    instance = initBugDrop({
+      endpoint: 'https://bugdrop.example.com',
+      projectKey: 'route-app',
+      excludePaths: ['/login', '/auth/*'],
+      captureConsoleErrors: false,
+      captureNetworkErrors: false,
+      captureBreadcrumbs: false,
+    });
+    const host = document.querySelector('[data-bugdrop-root="true"]') as HTMLElement;
+    expect(host.style.display).toBe('none');
+
+    history.pushState({}, '', '/home');
+    expect(host.style.display).toBe('');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'bd-v-err', status: 'created' }), { status: 201 }),
+    );
+    const res = await instance.reportError(new Error('Vanilla crash'));
+    expect(res).toEqual({ id: 'bd-v-err', status: 'created' });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
 });

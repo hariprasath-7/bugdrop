@@ -27,6 +27,14 @@ function autoInitFromScript(): BugDropInstance | null {
     | BugDropTheme
     | undefined;
 
+  const excludeRaw = script.getAttribute('data-exclude-paths')?.trim();
+  const excludePaths = excludeRaw
+    ? excludeRaw
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : undefined;
+
   return initBugDrop({
     endpoint,
     projectKey,
@@ -36,6 +44,10 @@ function autoInitFromScript(): BugDropInstance | null {
     buttonLabel: script.getAttribute('data-button-label')?.trim() || undefined,
     dialogTitle: script.getAttribute('data-dialog-title')?.trim() || undefined,
     dialogSubtitle: script.getAttribute('data-dialog-subtitle')?.trim() || undefined,
+    enabled: readBool(script.getAttribute('data-enabled'), true),
+    excludePaths,
+    captureNetworkErrors: readBool(script.getAttribute('data-capture-network-errors'), true),
+    captureBreadcrumbs: readBool(script.getAttribute('data-capture-breadcrumbs'), true),
     showSeverity: readBool(script.getAttribute('data-show-severity'), false),
     showReference: readBool(script.getAttribute('data-show-reference'), false),
     showBranding: readBool(script.getAttribute('data-show-branding'), true),

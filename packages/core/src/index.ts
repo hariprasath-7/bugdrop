@@ -1,5 +1,6 @@
 export {
   BUGDROP_CONSTANTS,
+  type BreadcrumbEntry,
   type BugCategory,
   type BugDropClientConfig,
   type BugDropPosition,
@@ -9,11 +10,19 @@ export {
   type BugSeverity,
   type ConsoleErrorEntry,
   type EnvironmentInfo,
+  type NetworkErrorEntry,
   type ReporterInfo,
   type ScreenshotItem,
 } from './types';
 
-export { collectEnvironmentInfo, ConsoleErrorBuffer } from './diagnostics';
+export {
+  BreadcrumbBuffer,
+  collectEnvironmentInfo,
+  ConsoleErrorBuffer,
+  matchesExcludePath,
+  NetworkErrorBuffer,
+  redactUrl,
+} from './diagnostics';
 export { BugDropApiError, BugDropClient } from './client';
 export {
   blobToDataUrl,

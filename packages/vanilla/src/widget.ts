@@ -1,4 +1,5 @@
 import {
+  BreadcrumbBuffer,
   BUGDROP_CONSTANTS,
   BUGDROP_SHADOW_CSS,
   BugDropApiError,
@@ -9,11 +10,15 @@ import {
   ConsoleErrorBuffer,
   cropScreenshot,
   fileToScreenshot,
+  matchesExcludePath,
+  NetworkErrorBuffer,
+  type BreadcrumbEntry,
   type BugCategory,
   type BugDropSubmitResult,
   type BugDropTheme,
   type ConsoleErrorEntry,
   type EnvironmentInfo,
+  type NetworkErrorEntry,
   type ScreenshotItem,
 } from '@bugdrop-js/core';
 import { createAnnotationEditor } from './annotationEditor';
@@ -77,8 +82,29 @@ function formatFriendlyError(err: unknown): string {
 }
 
 export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
+  const client = new BugDropClient({
+    endpoint: options.endpoint,
+    projectKey: options.projectKey,
+  });
+
   if (typeof document === 'undefined' || typeof window === 'undefined') {
-    return { open: () => {}, close: () => {}, destroy: () => {} };
+    return {
+      open: () => {},
+      close: () => {},
+      reportError: (err, opts) => client.reportError(err, opts),
+      destroy: () => {},
+    };
+  }
+
+  const enabled = options.enabled ?? true;
+  const excludePaths = options.excludePaths;
+  if (!enabled) {
+    return {
+      open: () => {},
+      close: () => {},
+      reportError: (err, opts) => client.reportError(err, opts),
+      destroy: () => {},
+    };
   }
 
   const position = options.position ?? 'bottom-left';
@@ -94,14 +120,11 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   const showBranding = options.showBranding ?? true;
   const keyboardShortcut = options.keyboardShortcut ?? true;
   const captureConsoleErrors = options.captureConsoleErrors ?? true;
+  const captureNetworkErrors = options.captureNetworkErrors ?? true;
+  const captureBreadcrumbs = options.captureBreadcrumbs ?? true;
   const draggable = options.draggable ?? true;
   const collapsible = options.collapsible ?? true;
   const hideTrigger = options.hideTrigger ?? false;
-
-  const client = new BugDropClient({
-    endpoint: options.endpoint,
-    projectKey: options.projectKey,
-  });
 
   const posStorageKey = `bugdrop:trigger-pos:${options.projectKey}`;
   const collapseStorageKey = `bugdrop:trigger-collapsed:${options.projectKey}`;
@@ -125,6 +148,8 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   let screenshots: ScreenshotItem[] = [];
   let envInfo: EnvironmentInfo = collectEnvironmentInfo();
   let consoleErrors: ConsoleErrorEntry[] = [];
+  let networkErrors: NetworkErrorEntry[] = [];
+  let breadcrumbs: BreadcrumbEntry[] = [];
   let showDetails = false;
   let capturing = false;
   let submitting = false;
@@ -149,10 +174,25 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   }
 
   let uninstallConsoleBuffer: (() => void) | null = null;
+  let uninstallNetworkBuffer: (() => void) | null = null;
+  let uninstallBreadcrumbBuffer: (() => void) | null = null;
   const consoleBuffer = new ConsoleErrorBuffer(BUGDROP_CONSTANTS.MAX_CONSOLE_ERRORS);
+  const networkBuffer = new NetworkErrorBuffer({
+    maxEntries: BUGDROP_CONSTANTS.MAX_NETWORK_ERRORS,
+    ignoreUrlPrefix: options.endpoint,
+  });
+  const breadcrumbBuffer = new BreadcrumbBuffer(BUGDROP_CONSTANTS.MAX_BREADCRUMBS);
   if (captureConsoleErrors) {
     uninstallConsoleBuffer = consoleBuffer.install();
   }
+  if (captureNetworkErrors) {
+    uninstallNetworkBuffer = networkBuffer.install();
+  }
+  if (captureBreadcrumbs) {
+    uninstallBreadcrumbBuffer = breadcrumbBuffer.install();
+  }
+
+  const isRouteExcluded = () => matchesExcludePath(window.location.pathname, excludePaths);
 
   const host = document.createElement('div');
   host.setAttribute('data-bugdrop-ignore', 'true');
@@ -203,8 +243,11 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   };
 
   const openWidget = () => {
+    if (isRouteExcluded()) return;
     envInfo = collectEnvironmentInfo();
     consoleErrors = captureConsoleErrors ? consoleBuffer.getEntries() : [];
+    networkErrors = captureNetworkErrors ? networkBuffer.getEntries() : [];
+    breadcrumbs = captureBreadcrumbs ? breadcrumbBuffer.getEntries() : [];
     errorMsg = null;
     submitResult = null;
     confirmDiscard = false;
@@ -811,13 +854,13 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       ]),
     );
 
+    const infoParts: string[] = [];
+    if (consoleErrors.length > 0) infoParts.push(`${consoleErrors.length} error${consoleErrors.length === 1 ? '' : 's'}`);
+    if (networkErrors.length > 0) infoParts.push(`${networkErrors.length} failed req`);
+    if (breadcrumbs.length > 0) infoParts.push(`${breadcrumbs.length} steps`);
     const detailsToggle = el('button', { type: 'button', className: 'bd-details-toggle' }, [
       el('span', {
-        textContent: `Page & browser info included${
-          consoleErrors.length > 0
-            ? ` (${consoleErrors.length} error log${consoleErrors.length === 1 ? '' : 's'})`
-            : ''
-        }`,
+        textContent: `Page & browser info included${infoParts.length > 0 ? ` (${infoParts.join(' · ')})` : ''}`,
       }),
       el('span', { textContent: showDetails ? 'Hide' : 'View' }),
     ]);
@@ -837,6 +880,8 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
               userAgent: envInfo.userAgent,
               timestamp: envInfo.timestamp,
               consoleErrors,
+              networkErrors,
+              breadcrumbs,
             },
             null,
             2,
@@ -939,6 +984,8 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
               : undefined,
           environment: envInfo,
           consoleErrors,
+          networkErrors,
+          breadcrumbs,
           screenshots,
           honeypot: honeypot || undefined,
           turnstileToken,
@@ -963,6 +1010,11 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
 
   const render = () => {
     mount.replaceChildren();
+    if (isRouteExcluded()) {
+      host.style.display = 'none';
+      return;
+    }
+    host.style.display = '';
     renderTrigger();
 
     if (selectingArea) {
@@ -1036,7 +1088,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!keyboardShortcut) return;
+    if (!keyboardShortcut || isRouteExcluded()) return;
     if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       if (isOpen) requestClose();
@@ -1054,6 +1106,24 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       }
     }
   };
+  const onRouteChange = () => render();
+  const origPushState = typeof history !== 'undefined' ? history.pushState : null;
+  const origReplaceState = typeof history !== 'undefined' ? history.replaceState : null;
+  if (excludePaths && excludePaths.length > 0 && typeof history !== 'undefined') {
+    history.pushState = function bugdropVanillaPush(...args) {
+      const result = origPushState!.apply(this, args);
+      onRouteChange();
+      return result;
+    };
+    history.replaceState = function bugdropVanillaReplace(...args) {
+      const result = origReplaceState!.apply(this, args);
+      onRouteChange();
+      return result;
+    };
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
+  }
+
   window.addEventListener('keydown', onKeyDown);
 
   render();
@@ -1061,11 +1131,31 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   return {
     open: openWidget,
     close: closeImmediately,
+    reportError: (error, opts) =>
+      client.reportError(error, {
+        ...opts,
+        reporter:
+          options.defaultReporter?.name || options.defaultReporter?.email
+            ? options.defaultReporter
+            : undefined,
+        metadata: { ...options.metadata, ...opts?.metadata },
+        consoleErrors: captureConsoleErrors ? consoleBuffer.getEntries() : undefined,
+        networkErrors: captureNetworkErrors ? networkBuffer.getEntries() : undefined,
+        breadcrumbs: captureBreadcrumbs ? breadcrumbBuffer.getEntries() : undefined,
+      }),
     destroy: () => {
       cleanupDragListeners?.();
       window.removeEventListener('keydown', onKeyDown);
+      if (excludePaths && excludePaths.length > 0 && typeof history !== 'undefined') {
+        if (origPushState) history.pushState = origPushState;
+        if (origReplaceState) history.replaceState = origReplaceState;
+        window.removeEventListener('popstate', onRouteChange);
+        window.removeEventListener('hashchange', onRouteChange);
+      }
       themeMq?.removeEventListener('change', onThemeChange);
       uninstallConsoleBuffer?.();
+      uninstallNetworkBuffer?.();
+      uninstallBreadcrumbBuffer?.();
       host.remove();
     },
   };

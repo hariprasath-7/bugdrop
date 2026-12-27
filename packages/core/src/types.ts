@@ -10,6 +10,22 @@ export interface ConsoleErrorEntry {
   timestamp: string;
 }
 
+export interface NetworkErrorEntry {
+  method: string;
+  url: string;
+  status: number;
+  statusText?: string;
+  durationMs?: number;
+  source?: 'fetch' | 'xhr';
+  timestamp: string;
+}
+
+export interface BreadcrumbEntry {
+  type: 'navigation' | 'click';
+  message: string;
+  timestamp: string;
+}
+
 export interface EnvironmentInfo {
   url: string;
   pathname?: string;
@@ -47,6 +63,8 @@ export interface BugDropReportPayload {
   reporter?: ReporterInfo;
   environment: EnvironmentInfo;
   consoleErrors: ConsoleErrorEntry[];
+  networkErrors?: NetworkErrorEntry[];
+  breadcrumbs?: BreadcrumbEntry[];
   screenshots?: Array<Pick<ScreenshotItem, 'filename' | 'mimeType' | 'dataUrl' | 'blob'>>;
   honeypot?: string;
   turnstileToken?: string;
@@ -72,6 +90,10 @@ export const BUGDROP_CONSTANTS = {
   MAX_IMAGE_WIDTH: 1440,
   MAX_IMAGE_BYTES: 2 * 1024 * 1024, // 2 MB client cap
   MAX_CONSOLE_ERRORS: 30,
+  MAX_NETWORK_ERRORS: 20,
+  MAX_BREADCRUMBS: 25,
   MAX_ERROR_MESSAGE_LENGTH: 1500,
   MAX_ERROR_STACK_LENGTH: 3000,
+  MAX_URL_LENGTH: 512,
+  MAX_BREADCRUMB_LENGTH: 160,
 } as const;

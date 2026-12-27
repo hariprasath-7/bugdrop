@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/react';
-import { BugDrop } from '../src/index';
+import { BugDrop, BugDropErrorBoundary } from '../src/index';
 
 afterEach(() => {
   cleanup();
@@ -208,5 +208,58 @@ describe('<BugDrop />', () => {
     await waitFor(() => {
       expect(shadow.querySelector('.bd-dialog')).not.toBeNull();
     });
+  });
+
+  it('respects enabled={false} and excludePaths rules', () => {
+    const { rerender } = render(
+      <BugDrop endpoint="http://localhost:8787" projectKey="gate-test" enabled={false} />,
+    );
+    expect(document.querySelector('[data-bugdrop-root="true"]')).toBeNull();
+
+    history.pushState({}, '', '/login');
+    rerender(
+      <BugDrop
+        endpoint="http://localhost:8787"
+        projectKey="gate-test"
+        excludePaths={['/login', '/auth/*']}
+      />,
+    );
+    expect(document.querySelector('[data-bugdrop-root="true"]')).toBeNull();
+
+    history.pushState({}, '', '/dashboard');
+    rerender(
+      <BugDrop
+        endpoint="http://localhost:8787"
+        projectKey="gate-test"
+        excludePaths={['/login', '/auth/*']}
+      />,
+    );
+    expect(document.querySelector('[data-bugdrop-root="true"]')).not.toBeNull();
+  });
+
+  it('catches render errors in BugDropErrorBoundary and sends report on click', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'bd-eb1', status: 'created' }), { status: 201 }),
+    );
+    const consoleErrSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    function Boom(): never {
+      throw new Error('Component exploded');
+    }
+
+    const { getByText } = render(
+      <BugDropErrorBoundary endpoint="http://localhost:8787" projectKey="eb-test">
+        <Boom />
+      </BugDropErrorBoundary>,
+    );
+
+    expect(getByText('Something went wrong')).toBeTruthy();
+    fireEvent.click(getByText('Report this error'));
+
+    await waitFor(() => {
+      expect(getByText('Report sent ✓')).toBeTruthy();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    consoleErrSpy.mockRestore();
   });
 });

@@ -128,7 +128,8 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
   - **Discard-draft guard**: closing with typed text or screenshots asks *"Discard this draft?"* before clearing.
   - **Instant cleanup**: form and screenshots are wiped immediately on submit so the next report starts completely fresh.
   - **Friendly plain-English errors** for offline, `403`, `413`, `429`, and `5xx` responses.
-  - Auto-captures page URL, browser, OS, viewport, and an opt-in ring buffer of `console.error` / unhandled rejections.
+  - Auto-captures page URL, browser, OS, viewport, `console.error` / unhandled rejections, **failed `fetch`/XHR requests** (status `>= 400` or network error; secret query params redacted, never bodies/headers), and **safe user breadcrumbs** (last 25 route changes & clicks, never input values).
+  - Built-in `enabled` / `excludePaths` route guards, React `<BugDropErrorBoundary />`, and programmatic `reportError()`.
 
 ---
 
@@ -151,7 +152,11 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
 | `showBranding` | `boolean` | `true` | Show the subtle *"Powered by BugDrop"* footer line. |
 | `defaultOpen` | `boolean` | `false` | Open the modal immediately on mount. |
 | `keyboardShortcut` | `boolean` | `true` | Enable `Alt+Shift+B` shortcut. |
+| `enabled` | `boolean` | `true` | Show/enable the widget (e.g. `enabled={Boolean(user)}`). |
+| `excludePaths` | `Array<string \| RegExp>` | `undefined` | Hide on matching paths (exact `/login`, wildcard `/auth/*`, or `RegExp`). |
 | `captureConsoleErrors` | `boolean` | `true` | Attach recent `console.error` & unhandled rejections. |
+| `captureNetworkErrors` | `boolean` | `true` | Attach failed `fetch`/XHR metadata (secret query params redacted, no bodies/headers). |
+| `captureBreadcrumbs` | `boolean` | `true` | Attach last 25 route changes & safe clicks (never input values). |
 | `draggable` | `boolean` | `true` | Allow users to drag the button (saved in `localStorage`). |
 | `collapsible` | `boolean` | `true` | Allow tucking the button into an edge tab. |
 | `defaultReporter` | `{ name?: string; email?: string }` | `undefined` | Prefill name/email for signed-in users. |
@@ -204,6 +209,102 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
     </button>
   )}
 />
+```
+
+### Only show after login / hide on auth pages
+
+```tsx
+<BugDrop
+  endpoint="https://your-bugdrop-server.vercel.app"
+  projectKey="my-app"
+  enabled={Boolean(user)}
+  excludePaths={['/login', '/auth/*']}
+/>
+```
+
+Or on plain HTML `<script>` tags:
+
+```html
+<script
+  src="https://unpkg.com/@bugdrop-js/vanilla/dist/bugdrop.global.js"
+  data-endpoint="https://your-bugdrop-server.vercel.app"
+  data-project-key="my-app"
+  data-exclude-paths="/login,/auth/*"
+  defer
+></script>
+```
+
+### React ErrorBoundary (1-click crash reporting)
+
+```tsx
+import { BugDropErrorBoundary } from '@bugdrop-js/react';
+
+export function App() {
+  return (
+    <BugDropErrorBoundary
+      endpoint="https://your-bugdrop-server.vercel.app"
+      projectKey="my-app"
+    >
+      <YourApp />
+    </BugDropErrorBoundary>
+  );
+}
+```
+
+### Vue 3
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue';
+import { initBugDrop, type BugDropInstance } from '@bugdrop-js/vanilla';
+
+let bugdrop: BugDropInstance | null = null;
+onMounted(() => {
+  bugdrop = initBugDrop({
+    endpoint: import.meta.env.VITE_BUGDROP_ENDPOINT,
+    projectKey: import.meta.env.VITE_BUGDROP_PROJECT_KEY,
+    excludePaths: ['/login', '/auth/*'],
+  });
+});
+onUnmounted(() => bugdrop?.destroy());
+</script>
+```
+
+### Svelte / SvelteKit
+
+```svelte
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { initBugDrop } from '@bugdrop-js/vanilla';
+
+  onMount(() => {
+    const bugdrop = initBugDrop({
+      endpoint: import.meta.env.PUBLIC_BUGDROP_ENDPOINT,
+      projectKey: import.meta.env.PUBLIC_BUGDROP_PROJECT_KEY,
+      excludePaths: ['/login', '/auth/*'],
+    });
+    return () => bugdrop.destroy();
+  });
+</script>
+```
+
+### Programmatic crash reporting (`reportError`)
+
+```ts
+// Vanilla JS
+try {
+  await runRiskyAction();
+} catch (err) {
+  await bugdrop.reportError(err, { severity: 'high' });
+}
+
+// Headless core (no UI widget)
+import { BugDropClient } from '@bugdrop-js/core';
+const client = new BugDropClient({
+  endpoint: 'https://your-bugdrop-server.vercel.app',
+  projectKey: 'my-app',
+});
+await client.reportError(new Error('Background sync failed'));
 ```
 
 ---

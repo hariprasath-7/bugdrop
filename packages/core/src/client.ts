@@ -1,4 +1,16 @@
-import type { BugDropClientConfig, BugDropReportPayload, BugDropSubmitResult } from './types';
+import { collectEnvironmentInfo } from './diagnostics';
+import {
+  BUGDROP_CONSTANTS,
+  type BugCategory,
+  type BugDropClientConfig,
+  type BugDropReportPayload,
+  type BugDropSubmitResult,
+  type BugSeverity,
+  type BreadcrumbEntry,
+  type ConsoleErrorEntry,
+  type NetworkErrorEntry,
+  type ReporterInfo,
+} from './types';
 
 export class BugDropApiError extends Error {
   constructor(
@@ -37,6 +49,8 @@ export class BugDropClient {
       reporter: payload.reporter,
       environment: payload.environment,
       consoleErrors: payload.consoleErrors,
+      networkErrors: payload.networkErrors ?? [],
+      breadcrumbs: payload.breadcrumbs ?? [],
       honeypot: payload.honeypot,
       turnstileToken: payload.turnstileToken,
       metadata: payload.metadata,
@@ -91,5 +105,53 @@ export class BugDropClient {
     }
 
     return data as BugDropSubmitResult;
+  }
+
+  /**
+   * Programmatically submit a caught Error (e.g. from an ErrorBoundary or try/catch).
+   */
+  async reportError(
+    error: unknown,
+    options?: {
+      title?: string;
+      description?: string;
+      category?: BugCategory;
+      severity?: BugSeverity;
+      reporter?: ReporterInfo;
+      metadata?: Record<string, string | number | boolean | null>;
+      consoleErrors?: ConsoleErrorEntry[];
+      networkErrors?: NetworkErrorEntry[];
+      breadcrumbs?: BreadcrumbEntry[];
+      turnstileToken?: string;
+    },
+  ): Promise<BugDropSubmitResult> {
+    const err = error instanceof Error ? error : new Error(String(error));
+    const title = (options?.title ?? `${err.name || 'Error'}: ${err.message || 'Unexpected error'}`).slice(0, 200);
+    const descParts = [
+      options?.description ?? 'Captured automatically via reportError().',
+      '',
+      `Error: ${err.name}: ${err.message}`,
+      ...(err.stack ? ['', 'Stack trace:', err.stack.slice(0, BUGDROP_CONSTANTS.MAX_ERROR_STACK_LENGTH)] : []),
+    ];
+    return this.submitReport({
+      title: title.length >= 3 ? title : `Error: ${title}`,
+      description: descParts.join('\n').slice(0, 10_000),
+      category: options?.category ?? 'bug',
+      severity: options?.severity ?? 'high',
+      reporter: options?.reporter,
+      environment: collectEnvironmentInfo(),
+      consoleErrors: options?.consoleErrors ?? [
+        {
+          level: 'error',
+          message: err.message.slice(0, BUGDROP_CONSTANTS.MAX_ERROR_MESSAGE_LENGTH),
+          stack: err.stack?.slice(0, BUGDROP_CONSTANTS.MAX_ERROR_STACK_LENGTH),
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      networkErrors: options?.networkErrors ?? [],
+      breadcrumbs: options?.breadcrumbs ?? [],
+      metadata: options?.metadata,
+      turnstileToken: options?.turnstileToken,
+    });
   }
 }

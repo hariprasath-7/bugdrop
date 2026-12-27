@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  BreadcrumbBuffer,
   BUGDROP_CONSTANTS,
   BugDropApiError,
   BugDropClient,
@@ -22,12 +23,16 @@ import {
   ConsoleErrorBuffer,
   cropScreenshot,
   fileToScreenshot,
+  matchesExcludePath,
+  NetworkErrorBuffer,
+  type BreadcrumbEntry,
   type BugCategory,
   type BugDropPosition,
   type BugDropSubmitResult,
   type BugDropTheme,
   type ConsoleErrorEntry,
   type EnvironmentInfo,
+  type NetworkErrorEntry,
   type ScreenshotItem,
 } from '@bugdrop-js/core';
 import { AnnotationEditor } from './AnnotationEditor';
@@ -65,8 +70,16 @@ export interface BugDropProps {
   defaultOpen?: boolean;
   /** Enable Alt+Shift+B keyboard shortcut. Defaults to true. */
   keyboardShortcut?: boolean;
+  /** Enable/disable the widget cleanly (e.g. `enabled={Boolean(user)}`). Defaults to true. */
+  enabled?: boolean;
+  /** Hide the widget on matching paths (exact `/login`, wildcard `/auth/*`, or RegExp). */
+  excludePaths?: Array<string | RegExp>;
   /** Opt-in capture of console.error and unhandledrejection entries. Defaults to true. */
   captureConsoleErrors?: boolean;
+  /** Capture failed fetch/XHR metadata (status >= 400 or network error; no bodies/headers). Defaults to true. */
+  captureNetworkErrors?: boolean;
+  /** Capture recent route changes and safe clicks (never form input values). Defaults to true. */
+  captureBreadcrumbs?: boolean;
   /** Prefilled reporter name/email if your app already knows the signed-in user. */
   defaultReporter?: { name?: string; email?: string };
   /** Extra non-sensitive key/value metadata attached to every report. */
@@ -125,6 +138,42 @@ function formatFriendlyError(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
 }
 
+function useCurrentPathname(): string {
+  const [pathname, setPathname] = useState(() =>
+    typeof window !== 'undefined' ? window.location.pathname : '/',
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => setPathname(window.location.pathname);
+    sync();
+
+    const origPush = history.pushState;
+    const origReplace = history.replaceState;
+    history.pushState = function patchedPush(...args) {
+      const res = origPush.apply(this, args);
+      sync();
+      return res;
+    };
+    history.replaceState = function patchedReplace(...args) {
+      const res = origReplace.apply(this, args);
+      sync();
+      return res;
+    };
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+
+    return () => {
+      history.pushState = origPush;
+      history.replaceState = origReplace;
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, []);
+
+  return pathname;
+}
+
 export function BugDrop({
   endpoint,
   projectKey,
@@ -141,7 +190,11 @@ export function BugDrop({
   showBranding = true,
   defaultOpen = false,
   keyboardShortcut = true,
+  enabled = true,
+  excludePaths,
   captureConsoleErrors = true,
+  captureNetworkErrors = true,
+  captureBreadcrumbs = true,
   defaultReporter,
   metadata,
   draggable = true,
@@ -156,9 +209,13 @@ export function BugDrop({
     [endpoint, projectKey],
   );
   const consoleBufferRef = useRef<ConsoleErrorBuffer | null>(null);
+  const networkBufferRef = useRef<NetworkErrorBuffer | null>(null);
+  const breadcrumbBufferRef = useRef<BreadcrumbBuffer | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const triggerBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pathname = useCurrentPathname();
+  const isExcluded = !enabled || matchesExcludePath(pathname, excludePaths);
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [selectingArea, setSelectingArea] = useState(false);
@@ -318,6 +375,8 @@ export function BugDrop({
   const [screenshots, setScreenshots] = useState<ScreenshotItem[]>([]);
   const [envInfo, setEnvInfo] = useState<EnvironmentInfo>(() => collectEnvironmentInfo());
   const [consoleErrors, setConsoleErrors] = useState<ConsoleErrorEntry[]>([]);
+  const [networkErrors, setNetworkErrors] = useState<NetworkErrorEntry[]>([]);
+  const [breadcrumbs, setBreadcrumbs] = useState<BreadcrumbEntry[]>([]);
   const [showDetails, setShowDetails] = useState(false);
 
   const [capturing, setCapturing] = useState(false);
@@ -331,7 +390,7 @@ export function BugDrop({
   );
 
   useEffect(() => {
-    if (!captureConsoleErrors) return;
+    if (!captureConsoleErrors || isExcluded) return;
     const buffer = new ConsoleErrorBuffer(BUGDROP_CONSTANTS.MAX_CONSOLE_ERRORS);
     consoleBufferRef.current = buffer;
     const uninstall = buffer.install();
@@ -339,7 +398,32 @@ export function BugDrop({
       uninstall();
       consoleBufferRef.current = null;
     };
-  }, [captureConsoleErrors]);
+  }, [captureConsoleErrors, isExcluded]);
+
+  useEffect(() => {
+    if (!captureNetworkErrors || isExcluded) return;
+    const buffer = new NetworkErrorBuffer({
+      maxEntries: BUGDROP_CONSTANTS.MAX_NETWORK_ERRORS,
+      ignoreUrlPrefix: endpoint,
+    });
+    networkBufferRef.current = buffer;
+    const uninstall = buffer.install();
+    return () => {
+      uninstall();
+      networkBufferRef.current = null;
+    };
+  }, [captureNetworkErrors, endpoint, isExcluded]);
+
+  useEffect(() => {
+    if (!captureBreadcrumbs || isExcluded) return;
+    const buffer = new BreadcrumbBuffer(BUGDROP_CONSTANTS.MAX_BREADCRUMBS);
+    breadcrumbBufferRef.current = buffer;
+    const uninstall = buffer.install();
+    return () => {
+      uninstall();
+      breadcrumbBufferRef.current = null;
+    };
+  }, [captureBreadcrumbs, isExcluded]);
 
   // Focus title field when opening the report form for snappy keyboard UX.
   useEffect(() => {
@@ -352,12 +436,14 @@ export function BugDrop({
   const openWidget = useCallback(() => {
     setEnvInfo(collectEnvironmentInfo());
     setConsoleErrors(captureConsoleErrors ? consoleBufferRef.current?.getEntries() ?? [] : []);
+    setNetworkErrors(captureNetworkErrors ? networkBufferRef.current?.getEntries() ?? [] : []);
+    setBreadcrumbs(captureBreadcrumbs ? breadcrumbBufferRef.current?.getEntries() ?? [] : []);
     setError(null);
     setSubmitResult(null);
     setConfirmDiscard(false);
     setCopiedRef(false);
     setIsOpen(true);
-  }, [captureConsoleErrors]);
+  }, [captureBreadcrumbs, captureConsoleErrors, captureNetworkErrors]);
 
   const closeImmediately = useCallback(() => {
     setIsOpen(false);
@@ -392,7 +478,7 @@ export function BugDrop({
   }, [defaultReporter?.email, defaultReporter?.name]);
 
   useEffect(() => {
-    if (!keyboardShortcut || typeof window === 'undefined') return;
+    if (!keyboardShortcut || isExcluded || typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && e.shiftKey && e.key.toLowerCase() === 'b') {
         e.preventDefault();
@@ -413,7 +499,7 @@ export function BugDrop({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editingShotId, isOpen, keyboardShortcut, openWidget, requestClose, selectingArea]);
+  }, [editingShotId, isExcluded, isOpen, keyboardShortcut, openWidget, requestClose, selectingArea]);
 
   const addScreenshot = useCallback((shot: ScreenshotItem, openInEditor = false) => {
     setScreenshots((prev) => {
@@ -577,6 +663,8 @@ export function BugDrop({
             : undefined,
         environment: envInfo,
         consoleErrors,
+        networkErrors,
+        breadcrumbs,
         screenshots,
         honeypot: honeypot || undefined,
         turnstileToken,
@@ -616,6 +704,10 @@ export function BugDrop({
     : position === 'right' || position === 'bottom-right'
       ? 'right'
       : 'left';
+
+  if (isExcluded) {
+    return null;
+  }
 
   return (
     <>
@@ -1051,7 +1143,13 @@ export function BugDrop({
                       >
                         <span>
                           Page &amp; browser info included
-                          {consoleErrors.length > 0 ? ` (${consoleErrors.length} error log${consoleErrors.length === 1 ? '' : 's'})` : ''}
+                          {(() => {
+                            const parts: string[] = [];
+                            if (consoleErrors.length > 0) parts.push(`${consoleErrors.length} error${consoleErrors.length === 1 ? '' : 's'}`);
+                            if (networkErrors.length > 0) parts.push(`${networkErrors.length} failed req`);
+                            if (breadcrumbs.length > 0) parts.push(`${breadcrumbs.length} steps`);
+                            return parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+                          })()}
                         </span>
                         <span>{showDetails ? 'Hide' : 'View'}</span>
                       </button>
@@ -1064,6 +1162,8 @@ export function BugDrop({
                               userAgent: envInfo.userAgent,
                               timestamp: envInfo.timestamp,
                               consoleErrors,
+                              networkErrors,
+                              breadcrumbs,
                             },
                             null,
                             2,

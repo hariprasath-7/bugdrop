@@ -1,7 +1,11 @@
 import type {
+  BreadcrumbEntry,
+  BugCategory,
   BugDropPosition,
   BugDropSubmitResult,
   BugDropTheme,
+  BugSeverity,
+  NetworkErrorEntry,
 } from '@bugdrop-js/core';
 
 export interface BugDropVanillaOptions {
@@ -35,8 +39,16 @@ export interface BugDropVanillaOptions {
   defaultOpen?: boolean;
   /** Enable Alt+Shift+B keyboard shortcut. Defaults to true. */
   keyboardShortcut?: boolean;
+  /** Enable/disable the widget cleanly. Defaults to true. */
+  enabled?: boolean;
+  /** Hide the widget on matching paths (exact `/login`, wildcard `/auth/*`, or RegExp). */
+  excludePaths?: Array<string | RegExp>;
   /** Capture recent console.error and unhandled rejections. Defaults to true. */
   captureConsoleErrors?: boolean;
+  /** Capture failed fetch/XHR metadata (no bodies/headers). Defaults to true. */
+  captureNetworkErrors?: boolean;
+  /** Capture recent route changes and safe clicks (never input values). Defaults to true. */
+  captureBreadcrumbs?: boolean;
   /** Allow dragging the trigger pill (saved in localStorage). Defaults to true. */
   draggable?: boolean;
   /** Allow tucking the trigger pill into an edge tab. Defaults to true. */
@@ -58,5 +70,17 @@ export interface BugDropVanillaOptions {
 export interface BugDropInstance {
   open: () => void;
   close: () => void;
+  reportError: (
+    error: unknown,
+    opts?: {
+      title?: string;
+      description?: string;
+      category?: BugCategory;
+      severity?: BugSeverity;
+      metadata?: Record<string, string | number | boolean | null>;
+    },
+  ) => Promise<BugDropSubmitResult>;
   destroy: () => void;
 }
+
+export type { BreadcrumbEntry, NetworkErrorEntry };
