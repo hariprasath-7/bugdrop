@@ -338,7 +338,7 @@ export const BUGDROP_SHADOW_CSS = `
 .bd-dropzone {
   border: 1.5px dashed var(--bd-border);
   border-radius: 10px;
-  padding: 8px 10px;
+  padding: 10px;
   background: var(--bd-surface);
   transition: border-color 0.14s ease, background 0.14s ease;
 }
@@ -349,53 +349,9 @@ export const BUGDROP_SHADOW_CSS = `
 }
 
 .bd-dropzone-hint {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 11px;
   color: var(--bd-muted);
-}
-
-.bd-contact-box {
-  border: 1px solid var(--bd-border);
-  border-radius: 8px;
-  background: var(--bd-surface);
-  padding: 8px 12px;
-}
-
-.bd-contact-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--bd-text);
-  font-family: var(--bd-font);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  text-align: left;
-}
-
-.bd-contact-toggle-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bd-contact-toggle-action {
-  color: var(--bd-accent);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.bd-contact-fields {
-  margin-top: 10px;
 }
 
 .bd-draft-bar {
@@ -492,13 +448,13 @@ export const BUGDROP_SHADOW_CSS = `
 }
 
 .bd-body {
-  padding: 14px 18px;
+  padding: 18px 20px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .bd-field {
@@ -554,35 +510,13 @@ export const BUGDROP_SHADOW_CSS = `
 
 .bd-textarea {
   resize: vertical;
-  min-height: 70px;
+  min-height: 86px;
 }
 
 .bd-shot-actions {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-}
-
-.bd-shot-btn {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 7px 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  gap: 5px;
-}
-
-.bd-shot-btn svg {
-  flex-shrink: 0;
-}
-
-@media (max-width: 360px) {
-  .bd-shot-actions {
-    flex-wrap: wrap;
-  }
-  .bd-shot-btn {
-    flex: 1 1 44%;
-  }
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .bd-btn {

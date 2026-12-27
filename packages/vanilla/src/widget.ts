@@ -20,16 +20,11 @@ import { createAnnotationEditor } from './annotationEditor';
 import { createAreaSelector } from './areaSelector';
 import {
   BUG_ICON_SVG,
-  CAMERA_ICON_SVG,
   CHECK_ICON_SVG,
   CHEVRON_LEFT_SVG,
   CHEVRON_RIGHT_SVG,
-  CROP_ICON_SVG,
   el,
-  MONITOR_ICON_SVG,
   svgFromMarkup,
-  UPLOAD_ICON_SVG,
-  USER_ICON_SVG,
 } from './dom';
 import type { BugDropInstance, BugDropVanillaOptions } from './types';
 
@@ -54,15 +49,6 @@ function resolveTheme(theme: BugDropTheme): 'light' | 'dark' {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
   return 'light';
-}
-
-function supportsDesktopScreenCapture(): boolean {
-  if (typeof navigator === 'undefined' || typeof window === 'undefined') return false;
-  if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') return false;
-  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
-    return false;
-  }
-  return true;
 }
 
 function formatFriendlyError(err: unknown): string {
@@ -140,8 +126,6 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   let envInfo: EnvironmentInfo = collectEnvironmentInfo();
   let consoleErrors: ConsoleErrorEntry[] = [];
   let showDetails = false;
-  let showContact = false;
-  const canScreenCapture = supportsDesktopScreenCapture();
   let capturing = false;
   let submitting = false;
   let errorMsg: string | null = null;
@@ -212,7 +196,6 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     honeypot = '';
     screenshots = [];
     showDetails = false;
-    showContact = false;
     confirmDiscard = false;
     errorMsg = null;
     submitResult = null;
@@ -581,6 +564,22 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       description = descInput.value;
     });
 
+    const catGroup = el('div', { className: 'bd-chips', role: 'radiogroup', 'aria-label': 'Category' });
+    for (const c of CATEGORIES) {
+      const btn = el('button', {
+        type: 'button',
+        role: 'radio',
+        'aria-checked': String(category === c.value),
+        className: `bd-chip ${category === c.value ? 'bd-chip--active' : ''}`,
+        textContent: c.label,
+      });
+      btn.addEventListener('click', () => {
+        category = c.value;
+        render();
+      });
+      catGroup.appendChild(btn);
+    }
+
     body.append(
       hpInput,
       el('div', { className: 'bd-field' }, [
@@ -590,6 +589,73 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       el('div', { className: 'bd-field' }, [
         el('label', { className: 'bd-label', for: 'bd-description', textContent: 'What happened?' }),
         descInput,
+      ]),
+      el('div', { className: 'bd-field' }, [
+        el('span', { className: 'bd-label', textContent: 'Category' }),
+        catGroup,
+      ]),
+    );
+
+    if (showSeverity) {
+      const sevGroup = el('div', { className: 'bd-chips', role: 'radiogroup', 'aria-label': 'Severity' });
+      for (const s of SEVERITIES) {
+        const btn = el('button', {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(severity === s.value),
+          className: `bd-chip ${severity === s.value ? 'bd-chip--active' : ''}`,
+          textContent: s.label,
+        });
+        btn.addEventListener('click', () => {
+          severity = s.value;
+          render();
+        });
+        sevGroup.appendChild(btn);
+      }
+      body.appendChild(
+        el('div', { className: 'bd-field' }, [
+          el('span', { className: 'bd-label', textContent: 'Severity' }),
+          sevGroup,
+        ]),
+      );
+    }
+
+    const nameInput = el('input', {
+      id: 'bd-name',
+      type: 'text',
+      className: 'bd-input',
+      placeholder: 'Your name',
+    });
+    nameInput.value = reporterName;
+    nameInput.addEventListener('input', () => {
+      reporterName = nameInput.value;
+    });
+    const emailInput = el('input', {
+      id: 'bd-email',
+      type: 'email',
+      className: 'bd-input',
+      placeholder: 'you@example.com',
+    });
+    emailInput.value = reporterEmail;
+    emailInput.addEventListener('input', () => {
+      reporterEmail = emailInput.value;
+    });
+    body.appendChild(
+      el('div', { className: 'bd-row' }, [
+        el('div', { className: 'bd-field' }, [
+          el('label', { className: 'bd-label', for: 'bd-name' }, [
+            'Name ',
+            el('span', { className: 'bd-optional', textContent: '(optional)' }),
+          ]),
+          nameInput,
+        ]),
+        el('div', { className: 'bd-field' }, [
+          el('label', { className: 'bd-label', for: 'bd-email' }, [
+            'Email ',
+            el('span', { className: 'bd-optional', textContent: '(optional)' }),
+          ]),
+          emailInput,
+        ]),
       ]),
     );
 
@@ -621,16 +687,12 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       }
     });
 
-    const captureBtn = el(
-      'button',
-      {
-        type: 'button',
-        className: 'bd-btn bd-btn--sm bd-shot-btn',
-        disabled: capturing || maxReached,
-        title: 'Capture full page',
-      },
-      [svgFromMarkup(CAMERA_ICON_SVG), el('span', { textContent: capturing ? 'Capturing…' : 'Capture' })],
-    );
+    const captureBtn = el('button', {
+      type: 'button',
+      className: 'bd-btn bd-btn--sm',
+      disabled: capturing || maxReached,
+      textContent: capturing ? 'Capturing…' : 'Capture Page',
+    });
     captureBtn.addEventListener('click', async () => {
       errorMsg = null;
       isOpen = false;
@@ -650,16 +712,12 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       }
     });
 
-    const areaBtn = el(
-      'button',
-      {
-        type: 'button',
-        className: 'bd-btn bd-btn--sm bd-shot-btn',
-        disabled: capturing || maxReached,
-        title: 'Select an area to capture',
-      },
-      [svgFromMarkup(CROP_ICON_SVG), el('span', { textContent: 'Area' })],
-    );
+    const areaBtn = el('button', {
+      type: 'button',
+      className: 'bd-btn bd-btn--sm',
+      disabled: capturing || maxReached,
+      textContent: 'Select Area',
+    });
     areaBtn.addEventListener('click', () => {
       errorMsg = null;
       isOpen = false;
@@ -667,62 +725,49 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       render();
     });
 
-    const shotActionButtons: HTMLElement[] = [captureBtn, areaBtn];
-    if (canScreenCapture) {
-      const screenBtn = el(
-        'button',
-        {
-          type: 'button',
-          className: 'bd-btn bd-btn--sm bd-shot-btn',
-          disabled: capturing || maxReached,
-          title: 'Capture screen or browser tab',
-        },
-        [svgFromMarkup(MONITOR_ICON_SVG), el('span', { textContent: 'Screen' })],
-      );
-      screenBtn.addEventListener('click', async () => {
-        errorMsg = null;
-        isOpen = false;
-        capturing = true;
+    const screenBtn = el('button', {
+      type: 'button',
+      className: 'bd-btn bd-btn--sm',
+      disabled: capturing || maxReached,
+      textContent: 'Screen',
+    });
+    screenBtn.addEventListener('click', async () => {
+      errorMsg = null;
+      isOpen = false;
+      capturing = true;
+      render();
+      try {
+        const shot = await captureScreenScreenshot();
+        screenshots = [...screenshots, shot];
+        editingShotId = shot.id;
+      } catch {
+        errorMsg = 'Screen capture was cancelled or is not available in this browser.';
+      } finally {
+        capturing = false;
+        isOpen = true;
         render();
-        try {
-          const shot = await captureScreenScreenshot();
-          screenshots = [...screenshots, shot];
-          editingShotId = shot.id;
-        } catch {
-          errorMsg = 'Screen capture was cancelled or is not available in this browser.';
-        } finally {
-          capturing = false;
-          isOpen = true;
-          render();
-        }
-      });
-      shotActionButtons.push(screenBtn);
-    }
+      }
+    });
 
-    const uploadBtn = el(
-      'button',
-      {
-        type: 'button',
-        className: 'bd-btn bd-btn--sm bd-shot-btn',
-        disabled: maxReached,
-        title: 'Upload an image',
-      },
-      [svgFromMarkup(UPLOAD_ICON_SVG), el('span', { textContent: 'Upload' })],
-    );
+    const uploadBtn = el('button', {
+      type: 'button',
+      className: 'bd-btn bd-btn--sm',
+      disabled: maxReached,
+      textContent: 'Upload',
+    });
     uploadBtn.addEventListener('click', () => fileInput.click());
-    shotActionButtons.push(uploadBtn);
 
     dropzone.append(
-      el('div', { className: 'bd-shot-actions' }, [...shotActionButtons, fileInput]),
+      el('div', { className: 'bd-shot-actions' }, [captureBtn, areaBtn, screenBtn, uploadBtn, fileInput]),
       el('p', {
         className: 'bd-dropzone-hint',
-        textContent: 'Drop an image or press Ctrl+V to paste.',
+        textContent: 'Drag & drop an image here or press Ctrl+V to paste a screenshot.',
       }),
     );
 
     if (screenshots.length > 0) {
       const grid = el('div', { className: 'bd-shot-grid' });
-      grid.style.marginTop = '8px';
+      grid.style.marginTop = '10px';
       for (const shot of screenshots) {
         const annotateBtn = el('button', {
           type: 'button',
@@ -765,122 +810,6 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         dropzone,
       ]),
     );
-
-    const catGroup = el('div', { className: 'bd-chips', role: 'radiogroup', 'aria-label': 'Category' });
-    for (const c of CATEGORIES) {
-      const btn = el('button', {
-        type: 'button',
-        role: 'radio',
-        'aria-checked': String(category === c.value),
-        className: `bd-chip ${category === c.value ? 'bd-chip--active' : ''}`,
-        textContent: c.label,
-      });
-      btn.addEventListener('click', () => {
-        category = c.value;
-        render();
-      });
-      catGroup.appendChild(btn);
-    }
-
-    body.appendChild(
-      el('div', { className: 'bd-field' }, [
-        el('span', { className: 'bd-label', textContent: 'Category' }),
-        catGroup,
-      ]),
-    );
-
-    if (showSeverity) {
-      const sevGroup = el('div', { className: 'bd-chips', role: 'radiogroup', 'aria-label': 'Severity' });
-      for (const s of SEVERITIES) {
-        const btn = el('button', {
-          type: 'button',
-          role: 'radio',
-          'aria-checked': String(severity === s.value),
-          className: `bd-chip ${severity === s.value ? 'bd-chip--active' : ''}`,
-          textContent: s.label,
-        });
-        btn.addEventListener('click', () => {
-          severity = s.value;
-          render();
-        });
-        sevGroup.appendChild(btn);
-      }
-      body.appendChild(
-        el('div', { className: 'bd-field' }, [
-          el('span', { className: 'bd-label', textContent: 'Severity' }),
-          sevGroup,
-        ]),
-      );
-    }
-
-    const hasContact = Boolean(reporterName.trim() || reporterEmail.trim());
-    const contactToggle = el(
-      'button',
-      {
-        type: 'button',
-        className: 'bd-contact-toggle',
-        'aria-expanded': String(showContact),
-      },
-      [
-        el('span', { className: 'bd-contact-toggle-label' }, [
-          svgFromMarkup(USER_ICON_SVG),
-          hasContact
-            ? el('span', {}, ['Contact: ', el('strong', { textContent: reporterName.trim() || reporterEmail.trim() })])
-            : el('span', { className: 'bd-optional', textContent: 'Add your name / email (optional)' }),
-        ]),
-        el('span', {
-          className: 'bd-contact-toggle-action',
-          textContent: showContact ? 'Hide' : hasContact ? 'Edit' : 'Add',
-        }),
-      ],
-    );
-    contactToggle.addEventListener('click', () => {
-      showContact = !showContact;
-      render();
-    });
-
-    const contactBox = el('div', { className: 'bd-contact-box' }, [contactToggle]);
-    if (showContact) {
-      const nameInput = el('input', {
-        id: 'bd-name',
-        type: 'text',
-        className: 'bd-input',
-        placeholder: 'Your name',
-      });
-      nameInput.value = reporterName;
-      nameInput.addEventListener('input', () => {
-        reporterName = nameInput.value;
-      });
-      const emailInput = el('input', {
-        id: 'bd-email',
-        type: 'email',
-        className: 'bd-input',
-        placeholder: 'you@example.com',
-      });
-      emailInput.value = reporterEmail;
-      emailInput.addEventListener('input', () => {
-        reporterEmail = emailInput.value;
-      });
-      contactBox.appendChild(
-        el('div', { className: 'bd-row bd-contact-fields' }, [
-          el('div', { className: 'bd-field' }, [
-            el('label', { className: 'bd-label', for: 'bd-name' }, [
-              'Name ',
-              el('span', { className: 'bd-optional', textContent: '(optional)' }),
-            ]),
-            nameInput,
-          ]),
-          el('div', { className: 'bd-field' }, [
-            el('label', { className: 'bd-label', for: 'bd-email' }, [
-              'Email ',
-              el('span', { className: 'bd-optional', textContent: '(optional)' }),
-            ]),
-            emailInput,
-          ]),
-        ]),
-      );
-    }
-    body.appendChild(contactBox);
 
     const detailsToggle = el('button', { type: 'button', className: 'bd-details-toggle' }, [
       el('span', {
