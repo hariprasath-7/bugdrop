@@ -1,5 +1,7 @@
 # BugDrop
 
+**[Open the BugDrop Dashboard → https://bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** — sign in with GitHub, register your project, and copy your snippet in 30 seconds. **100% free.**
+
 A lightweight, Shadow DOM-isolated bug-reporting widget that sends user feedback, annotated screenshots, environment details, console errors, failed network requests, and safe user breadcrumbs straight to **private GitHub repositories** via [`bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
 
 No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → GitHub loop.
