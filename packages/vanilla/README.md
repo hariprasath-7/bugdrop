@@ -2,7 +2,9 @@
 
 Zero-framework BugDrop widget for **plain HTML, Vue, Svelte, Angular, WordPress, Webflow, Shopify**, or any website — with full feature parity with `@bugdrop-js/react` inside an isolated **Shadow DOM**.
 
-Get your `projectKey` in 30 seconds at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** (free up to 5 projects), or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+> **For developers & AI agents:** Authorize and register your project at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** **first** (or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server)), and add your exact deployment origin to `allowedOrigins`. **Never invent or copy a placeholder `projectKey`** — unregistered keys return `404` and unlisted origins return `403`, with a pre-filled `setupUrl` logged to the browser console to authorize in one click.
+
+Free up to 5 projects on the hosted backend.
 
 ## Option 1: Single `<script>` Tag (Zero Build Tools)
 

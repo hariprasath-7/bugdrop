@@ -33,6 +33,8 @@ No personal GitHub tokens in your frontend. No WhatsApp → copy → paste → G
 
 ## Get Started in 30 Seconds (Hosted)
 
+> **Important (for developers & AI coding agents):** Always authorize and register the project through the **[BugDrop Dashboard](https://bugdrop-dashboard.vercel.app)** **before** mounting the widget. **Never invent or copy a placeholder `projectKey`** (like `my-web-app` or a guessed repo name) — unregistered keys return HTTP `404` (`Unknown projectKey`), and unlisted domains return HTTP `403`. Both responses include a pre-filled `setupUrl` (logged to the browser console via `console.warn`) that opens the Dashboard to authorize the project or origin in one click.
+
 No backend deployment required to try BugDrop:
 
 1. Open the **[BugDrop Dashboard](https://bugdrop-dashboard.vercel.app)** and click **Continue with GitHub**.
@@ -365,8 +367,9 @@ Optional: manage projects without editing env vars using [`bugdrop-dashboard`](h
 
 ## Troubleshooting
 
-- **`Unknown projectKey "..."`** → Add that exact `projectKey` to your server's `bugdrop_projects` table (or `BUGDROP_CONFIG_JSON` + redeploy).
-- **`Could not reach the feedback service` / `Failed to fetch`** → Confirm your site's exact origin (scheme + host + port, no trailing slash) is in `allowedOrigins` and `https://<server>/health` returns `"status": "ok"`.
+- **`Unknown projectKey "..."` (HTTP 404)** → The project is not registered on the server yet. Never invent or reuse a placeholder key — open the pre-filled `setupUrl` logged in your browser console (`[BugDrop] ... Authorize here: ...`) or register it at [bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app) (**+ New Project**), and add your exact origin to `allowedOrigins`.
+- **`This site is not allowed to send reports right now` (HTTP 403)** → Your site's exact origin (scheme + host + port, no trailing slash) is missing from `allowedOrigins`. Open the pre-filled `setupUrl` logged in your browser console to click **Approve origin** in the Dashboard.
+- **`Could not reach the feedback service` / `Failed to fetch`** → Confirm `https://<server>/health` returns `"status": "ok"` and your `endpoint` URL has no typo or trailing slash.
 - **Button isn't where I want it on mobile/desktop** → Drag it to any spot, tuck it into the edge tab (`‹`/`›`), double-click to reset, or pass `position="bottom-right"`.
 - **Page capture looks blank for cross-origin images or iframes** → Use the **Screen** button (`getDisplayMedia`) or paste/upload a screenshot directly.
 

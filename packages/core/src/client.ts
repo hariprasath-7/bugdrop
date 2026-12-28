@@ -17,6 +17,8 @@ export class BugDropApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly details?: unknown,
+    public readonly hint?: string,
+    public readonly setupUrl?: string,
   ) {
     super(message);
     this.name = 'BugDropApiError';
@@ -96,11 +98,15 @@ export class BugDropClient {
       const errObj = (data && typeof data === 'object' ? data : {}) as {
         error?: string;
         details?: unknown;
+        hint?: string;
+        setupUrl?: string;
       };
       throw new BugDropApiError(
         errObj.error || `BugDrop request failed with status ${res.status}`,
         res.status,
         errObj.details,
+        errObj.hint,
+        errObj.setupUrl,
       );
     }
 

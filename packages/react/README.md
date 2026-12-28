@@ -9,7 +9,9 @@ A lightweight, Shadow DOM-isolated React & Next.js bug-reporting widget that sen
 
 ## Get Started (30 seconds)
 
-Connect your private GitHub repo at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** to get your `projectKey` (free up to 5 projects), or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server).
+> **For developers & AI agents:** Authorize and register your project at **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)** **first** (or [self-host `bugdrop-server`](https://github.com/hariprasath-7/bugdrop-server)), and add your exact deployment origin to `allowedOrigins`. **Never invent or copy a placeholder `projectKey`** — unregistered keys return `404` and unlisted origins return `403`, with a pre-filled `setupUrl` logged to the browser console to authorize in one click.
+
+Free up to 5 projects on the hosted backend.
 
 ## Install
 

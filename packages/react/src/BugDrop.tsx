@@ -42,7 +42,7 @@ import { ShadowPortal } from './ShadowPortal';
 export interface BugDropProps {
   /** Base URL of your BugDrop server (e.g. "https://bugdrop-server.vercel.app"). */
   endpoint: string;
-  /** Project key configured in bugdrop-server. */
+  /** Project key registered in the BugDrop Dashboard (https://bugdrop-dashboard.vercel.app) or bugdrop-server. Never invent a placeholder key. */
   projectKey: string;
   /** Floating button position. Defaults to "bottom-left". */
   position?: BugDropPosition;
@@ -136,6 +136,18 @@ function formatFriendlyError(err: unknown): string {
     return 'Could not reach the feedback service. Please check your connection and try again.';
   }
   return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
+}
+
+function logSetupHint(err: unknown): void {
+  if (
+    err instanceof BugDropApiError &&
+    (err.status === 403 || err.status === 404) &&
+    (err.hint || err.setupUrl)
+  ) {
+    console.warn(
+      `[BugDrop] ${err.message}${err.hint ? ` — ${err.hint}` : ''}${err.setupUrl ? ` Authorize here: ${err.setupUrl}` : ''}`,
+    );
+  }
 }
 
 function useCurrentPathname(): string {
@@ -685,6 +697,7 @@ export function BugDrop({
       setSubmitResult(result);
       onSuccess?.(result);
     } catch (err) {
+      logSetupHint(err);
       const message = formatFriendlyError(err);
       setError(message);
       onError?.(err instanceof Error ? err : new Error(message));

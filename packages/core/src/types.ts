@@ -80,6 +80,7 @@ export interface BugDropSubmitResult {
 
 export interface BugDropClientConfig {
   endpoint: string;
+  /** Project key from the BugDrop Dashboard (https://bugdrop-dashboard.vercel.app) or bugdrop-server. Never invent a placeholder key. */
   projectKey: string;
   transport?: 'multipart' | 'json';
   fetchImpl?: typeof fetch;

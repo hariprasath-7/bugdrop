@@ -81,6 +81,18 @@ function formatFriendlyError(err: unknown): string {
   return err instanceof Error ? err.message : 'Something went wrong. Please try again.';
 }
 
+function logSetupHint(err: unknown): void {
+  if (
+    err instanceof BugDropApiError &&
+    (err.status === 403 || err.status === 404) &&
+    (err.hint || err.setupUrl)
+  ) {
+    console.warn(
+      `[BugDrop] ${err.message}${err.hint ? ` — ${err.hint}` : ''}${err.setupUrl ? ` Authorize here: ${err.setupUrl}` : ''}`,
+    );
+  }
+}
+
 export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   const client = new BugDropClient({
     endpoint: options.endpoint,
@@ -995,6 +1007,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         submitResult = result;
         options.onSuccess?.(result);
       } catch (err) {
+        logSetupHint(err);
         errorMsg = formatFriendlyError(err);
         options.onError?.(err instanceof Error ? err : new Error(errorMsg));
       } finally {
