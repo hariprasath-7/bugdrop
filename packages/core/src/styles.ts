@@ -45,19 +45,18 @@ export const BUGDROP_SHADOW_CSS = `
   align-items: center;
   border: 1px solid rgba(15, 23, 42, 0.12);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.97);
   color: #0f172a;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.12);
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  will-change: transform;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 :host([data-theme="dark"]) .bd-trigger-wrap {
-  background: rgba(15, 23, 42, 0.86);
+  background: rgba(15, 23, 42, 0.96);
   border-color: rgba(148, 163, 184, 0.22);
   color: #f8fafc;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -189,19 +188,18 @@ export const BUGDROP_SHADOW_CSS = `
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(15, 23, 42, 0.14);
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.96);
   color: var(--bd-accent);
   cursor: pointer;
   padding: 0;
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
   opacity: 0.78;
   transition: opacity 0.15s ease, width 0.15s ease;
+  will-change: transform, opacity;
 }
 
 :host([data-theme="dark"]) .bd-edge-tab {
-  background: rgba(15, 23, 42, 0.82);
+  background: rgba(15, 23, 42, 0.94);
   border-color: rgba(148, 163, 184, 0.24);
   color: color-mix(in srgb, var(--bd-accent) 60%, #ffffff);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
@@ -271,9 +269,7 @@ export const BUGDROP_SHADOW_CSS = `
   position: fixed;
   inset: 0;
   z-index: 2147483644;
-  background: rgba(15, 23, 42, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
