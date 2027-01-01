@@ -69,6 +69,18 @@ const bugdrop = initBugDrop({
 // bugdrop.destroy();
 ```
 
+## Capture Multiple Pages in One Report
+
+Available in `@bugdrop-js/vanilla@0.3.0+` (powered by `@bugdrop-js/core@0.4.0+`):
+
+1. On **Home**, open **Report issue** and click **Capture Page** (or **Select Area**) → save the annotation editor (`1/6`).
+2. Click **`Capture another page`** *(or `✕` → **`Keep as draft`**)* to dock a draggable floating capture bar showing **`1/6`**.
+3. Navigate to **Dashboard** (works across SPA routes and full page reloads via `sessionStorage` + `IndexedDB` draft persistence).
+4. Click **`Capture Page`** (or **`Select Area`**) on the floating bar — it stays minimized with a toast and updates to **`2/6`**.
+5. Click **`Back to report`** (or press `Alt+Shift+B`) to reorder (`←` / `→`), caption, annotate, and send both screenshots in one report.
+
+Per-screenshot context (`pagePath`, redacted `pageUrl`, `caption`, `capturedAt`, `stepIndex`) is sent via `metadata.screenshotContext` for compatibility with `bugdrop-server`.
+
 ## Full Documentation
 
 See **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)**, **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**, and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.

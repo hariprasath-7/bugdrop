@@ -57,6 +57,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 ```
 
+## Capture Multiple Pages in One Report
+
+Available in `@bugdrop-js/react@0.4.0+` (powered by `@bugdrop-js/core@0.4.0+`):
+
+1. On **Home**, open **Report issue** and click **Capture Page** (or **Select Area**) → save the annotation editor (`1/6`).
+2. Click **`Capture another page`** *(or `✕` → **`Keep as draft`**)* to dock a draggable floating capture bar showing **`1/6`**.
+3. Navigate to **Dashboard** (SPA route change or full page reload — drafts auto-save in `sessionStorage` + `IndexedDB`).
+4. Click **`Capture Page`** (or **`Select Area`**) on the floating bar — it stays minimized with a toast and updates to **`2/6`**.
+5. Click **`Back to report`** (or press `Alt+Shift+B`) to review, reorder (`←` / `→`), caption, annotate, and send both screenshots in one report.
+
+Per-screenshot context (`pagePath`, redacted `pageUrl`, `caption`, `capturedAt`, `stepIndex`) is sent via `metadata.screenshotContext` for compatibility with `bugdrop-server`.
+
 ## Key Props
 
 | Prop | Default | Description |

@@ -141,6 +141,22 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
 
 ---
 
+## Capture Multiple Pages in One Report
+
+Need a screenshot from **Home** *and* another from **Dashboard** in the **same report**? (Requires `@bugdrop-js/react@0.4.0+`, `@bugdrop-js/vanilla@0.3.0+`, and `@bugdrop-js/core@0.4.0+`.)
+
+1. On **Home**, click **Report issue** → click **Capture Page** (or **Select Area**) and save the annotation editor if it opens (`1/6`).
+2. Click **`Capture another page`** inside the Screenshots box *(or click `✕` → **`Keep as draft`**)*. The modal minimizes into a draggable floating capture bar showing **`1/6`**.
+3. Navigate to **Dashboard** (works for both SPA route changes and full page reloads — drafts auto-save via `sessionStorage` + `IndexedDB` with 24-hour cleanup).
+4. Click **`Capture Page`** (or **`Select Area`**) right on the floating capture bar. The bar stays minimized with a flash/toast and updates to **`2/6`**.
+5. Click **`Back to report`** (or press `Alt+Shift+B`) to reopen the report with both screenshots (`#1 /` and `#2 /dashboard`), reorder them (`←` / `→`), add optional captions, annotate, and click **Send report**.
+
+> **Still seeing `Screenshots (1/3)` or no `Capture another page` button?** Upgrade your app:
+> `npm install @bugdrop-js/react@0.4.0` (or `npm install @bugdrop-js/vanilla@0.3.0`).
+> Each screenshot's redacted `pagePath`, `pageUrl`, `caption`, `capturedAt`, and `stepIndex` are sent via `metadata.screenshotContext` for backward compatibility with `bugdrop-server`.
+
+---
+
 ## Features Built In
 
 - **Non-intrusive floating button**
@@ -396,8 +412,8 @@ npm run dev:example
 Push a `v*` tag to trigger `.github/workflows/publish.yml` (publishes any package whose current version isn't already on npm, with provenance):
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 ## License

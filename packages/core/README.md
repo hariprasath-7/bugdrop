@@ -54,6 +54,14 @@ uninstall();
 - **Styles:** `BUGDROP_SHADOW_CSS`
 - **Constants & Types:** `BUGDROP_CONSTANTS` (`MAX_SCREENSHOTS: 6`, `MAX_IMAGE_WIDTH: 1440`, `MAX_IMAGE_BYTES: 2 MB`), `BUGDROP_DRAFT_TTL_MS` (24h), plus all TypeScript interfaces.
 
+## Multi-Page Capture & Draft Persistence (`@bugdrop-js/core@0.4.0+`)
+
+BugDrop supports capturing screenshots across multiple pages (Home → Dashboard, etc.) in a single report:
+
+- **Draft storage:** `saveDraft` / `loadDraft` / `clearDraft` store tab-scoped metadata in `sessionStorage` and screenshot `Blob`s in `IndexedDB` (with an in-memory fallback for restricted environments). Call `purgeStaleDrafts` on init to clean up records older than `BUGDROP_DRAFT_TTL_MS` (24 hours).
+- **Per-screenshot context:** `attachScreenshotContext` records `capturedAt`, redacted `pageUrl`, `pagePath`, optional `caption`, and `stepIndex`. `BugDropClient.submitReport()` automatically calls `buildScreenshotContextMetadata()` to pack those details into compact, truncated JSON in `metadata.screenshotContext` for backward compatibility with `bugdrop-server`.
+- **Configurable limit:** `resolveMaxScreenshots(limit)` defaults to `BUGDROP_CONSTANTS.MAX_SCREENSHOTS` (`6`) and clamps custom values to `1–20`.
+
 ## Full Documentation
 
 See **[bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app)**, **[github.com/hariprasath-7/bugdrop](https://github.com/hariprasath-7/bugdrop#readme)**, and **[bugdrop-server](https://github.com/hariprasath-7/bugdrop-server)**.
