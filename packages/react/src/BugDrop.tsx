@@ -13,18 +13,28 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  attachScreenshotContext,
   BreadcrumbBuffer,
   BUGDROP_CONSTANTS,
   BugDropApiError,
   BugDropClient,
   captureDomScreenshot,
   captureScreenScreenshot,
+  clearDraft,
   collectEnvironmentInfo,
   ConsoleErrorBuffer,
+  createDraftId,
   cropScreenshot,
+  dehydrateScreenshots,
   fileToScreenshot,
+  formatScreenCaptureError,
+  hydrateDraftScreenshots,
+  loadDraft,
   matchesExcludePath,
   NetworkErrorBuffer,
+  purgeStaleDrafts,
+  resolveMaxScreenshots,
+  saveDraft,
   type BreadcrumbEntry,
   type BugCategory,
   type BugDropPosition,
@@ -88,6 +98,8 @@ export interface BugDropProps {
   draggable?: boolean;
   /** Allow users to tuck the floating button into a slim edge tab (saved in localStorage). Defaults to true. */
   collapsible?: boolean;
+  /** Maximum number of screenshots allowed per report. Defaults to BUGDROP_CONSTANTS.MAX_SCREENSHOTS (6). */
+  maxScreenshots?: number;
   /** Optional custom trigger renderer (replaces the default floating button). */
   renderTrigger?: (props: { open: () => void; isOpen: boolean }) => ReactNode;
   /** Optional Cloudflare Turnstile token resolver when enabled on the server. */
@@ -211,11 +223,13 @@ export function BugDrop({
   metadata,
   draggable = true,
   collapsible = true,
+  maxScreenshots,
   renderTrigger,
   getTurnstileToken,
   onSuccess,
   onError,
 }: BugDropProps) {
+  const maxShots = resolveMaxScreenshots(maxScreenshots);
   const client = useMemo(
     () => new BugDropClient({ endpoint, projectKey }),
     [endpoint, projectKey],
@@ -230,10 +244,27 @@ export function BugDrop({
   const isExcluded = !enabled || matchesExcludePath(pathname, excludePaths);
 
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  const [minimized, setMinimized] = useState(false);
   const [selectingArea, setSelectingArea] = useState(false);
   const [editingShotId, setEditingShotId] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [captureBarPos, setCaptureBarPos] = useState<{ x: number; y: number } | null>(null);
+  const [captureBarDragging, setCaptureBarDragging] = useState(false);
+  const [captureBarFlash, setCaptureBarFlash] = useState(false);
+  const [captureToast, setCaptureToast] = useState<string | null>(null);
+
+  const draftIdRef = useRef<string>(createDraftId());
+  const draftLoadedRef = useRef(false);
+  const captureSourceRef = useRef<'modal' | 'bar'>('modal');
+  const captureBarRef = useRef<HTMLDivElement | null>(null);
+  const cleanupBarDragRef = useRef<(() => void) | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const screenshotsRef = useRef<ScreenshotItem[]>([]);
+  const baseConsoleErrorsRef = useRef<ConsoleErrorEntry[]>([]);
+  const baseNetworkErrorsRef = useRef<NetworkErrorEntry[]>([]);
+  const baseBreadcrumbsRef = useRef<BreadcrumbEntry[]>([]);
 
   const posStorageKey = `bugdrop:trigger-pos:${projectKey}`;
   const collapseStorageKey = `bugdrop:trigger-collapsed:${projectKey}`;
@@ -275,6 +306,10 @@ export function BugDrop({
     return () => {
       cleanupDragListenersRef.current?.();
       cleanupDragListenersRef.current = null;
+      cleanupBarDragRef.current?.();
+      cleanupBarDragRef.current = null;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
     };
   }, [collapseStorageKey, draggable, posStorageKey]);
 
@@ -397,9 +432,170 @@ export function BugDrop({
   const [submitResult, setSubmitResult] = useState<BugDropSubmitResult | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
 
+  screenshotsRef.current = screenshots;
+
   const hasDraft = Boolean(
     !submitResult && (title.trim().length > 0 || description.trim().length > 0 || screenshots.length > 0),
   );
+
+  const mergeUniqueByKey = useCallback(
+    <T extends { timestamp: string }>(
+      base: T[],
+      live: T[],
+      getKey: (item: T) => string,
+      maxLen: number,
+    ): T[] => {
+      const seen = new Set<string>();
+      const merged: T[] = [];
+      for (const item of [...base, ...live]) {
+        const key = getKey(item);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+      }
+      return merged.length > maxLen ? merged.slice(merged.length - maxLen) : merged;
+    },
+    [],
+  );
+
+  const getMergedDiagnostics = useCallback(() => {
+    const liveConsole = captureConsoleErrors ? consoleBufferRef.current?.getEntries() ?? [] : [];
+    const liveNetwork = captureNetworkErrors ? networkBufferRef.current?.getEntries() ?? [] : [];
+    const liveBreadcrumbs = captureBreadcrumbs
+      ? breadcrumbBufferRef.current?.getEntries() ?? []
+      : [];
+
+    const nextConsole = mergeUniqueByKey(
+      baseConsoleErrorsRef.current,
+      liveConsole,
+      (e) => `${e.timestamp}|${e.level}|${e.message}`,
+      BUGDROP_CONSTANTS.MAX_CONSOLE_ERRORS,
+    );
+    const nextNetwork = mergeUniqueByKey(
+      baseNetworkErrorsRef.current,
+      liveNetwork,
+      (e) => `${e.timestamp}|${e.method}|${e.url}|${e.status}`,
+      BUGDROP_CONSTANTS.MAX_NETWORK_ERRORS,
+    );
+    const nextBreadcrumbs = mergeUniqueByKey(
+      baseBreadcrumbsRef.current,
+      liveBreadcrumbs,
+      (e) => `${e.timestamp}|${e.type}|${e.message}`,
+      BUGDROP_CONSTANTS.MAX_BREADCRUMBS,
+    );
+    return { nextConsole, nextNetwork, nextBreadcrumbs };
+  }, [captureBreadcrumbs, captureConsoleErrors, captureNetworkErrors, mergeUniqueByKey]);
+
+  const showBarFeedback = useCallback((message: string, flash = true) => {
+    setCaptureToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setCaptureToast(null), 2200);
+    if (flash) {
+      setCaptureBarFlash(false);
+      requestAnimationFrame(() => setCaptureBarFlash(true));
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setCaptureBarFlash(false), 600);
+    }
+  }, []);
+
+  const persistDraftNow = useCallback(
+    async (override?: {
+      minimized?: boolean;
+      screenshots?: ScreenshotItem[];
+      envInfo?: EnvironmentInfo;
+      consoleErrors?: ConsoleErrorEntry[];
+      networkErrors?: NetworkErrorEntry[];
+      breadcrumbs?: BreadcrumbEntry[];
+    }) => {
+      const nextMinimized = override?.minimized ?? minimized;
+      const nextShots = override?.screenshots ?? screenshots;
+      const diag = getMergedDiagnostics();
+      await saveDraft({
+        id: draftIdRef.current,
+        projectKey,
+        title,
+        description,
+        category,
+        severity,
+        reporterName,
+        reporterEmail,
+        minimized: nextMinimized,
+        envInfo: override?.envInfo ?? envInfo,
+        consoleErrors: override?.consoleErrors ?? diag.nextConsole,
+        networkErrors: override?.networkErrors ?? diag.nextNetwork,
+        breadcrumbs: override?.breadcrumbs ?? diag.nextBreadcrumbs,
+        screenshots: dehydrateScreenshots(nextShots),
+        updatedAt: Date.now(),
+      });
+    },
+    [
+      category,
+      description,
+      envInfo,
+      getMergedDiagnostics,
+      minimized,
+      projectKey,
+      reporterEmail,
+      reporterName,
+      screenshots,
+      severity,
+      title,
+    ],
+  );
+
+  // Purge stale IndexedDB drafts (>24h) and restore any tab-scoped draft on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void purgeStaleDrafts();
+    void loadDraft(projectKey).then(async (draft) => {
+      if (cancelled) return;
+      if (
+        draft &&
+        (draft.minimized ||
+          draft.title.trim().length > 0 ||
+          draft.description.trim().length > 0 ||
+          draft.screenshots.length > 0)
+      ) {
+        const restoredShots = await hydrateDraftScreenshots(draft.screenshots);
+        if (cancelled) return;
+        draftIdRef.current = draft.id;
+        setTitle(draft.title);
+        setDescription(draft.description);
+        setCategory(draft.category);
+        setSeverity(draft.severity);
+        setReporterName(draft.reporterName);
+        setReporterEmail(draft.reporterEmail);
+        setEnvInfo(draft.envInfo);
+        baseConsoleErrorsRef.current = draft.consoleErrors ?? [];
+        baseNetworkErrorsRef.current = draft.networkErrors ?? [];
+        baseBreadcrumbsRef.current = draft.breadcrumbs ?? [];
+        setConsoleErrors(draft.consoleErrors ?? []);
+        setNetworkErrors(draft.networkErrors ?? []);
+        setBreadcrumbs(draft.breadcrumbs ?? []);
+        setScreenshots(restoredShots);
+        setIsOpen(false);
+        setMinimized(true);
+      }
+      draftLoadedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectKey]);
+
+  // Auto-save active drafts (debounced) so reloads/navigation preserve text & screenshots.
+  useEffect(() => {
+    if (!draftLoadedRef.current) return;
+    if (submitResult) return;
+    if (!minimized && !hasDraft) {
+      void clearDraft(projectKey);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void persistDraftNow();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [hasDraft, minimized, persistDraftNow, projectKey, submitResult]);
 
   useEffect(() => {
     if (!captureConsoleErrors || isExcluded) return;
@@ -446,19 +642,43 @@ export function BugDrop({
   }, [capturing, editingShotId, isOpen, submitResult]);
 
   const openWidget = useCallback(() => {
-    setEnvInfo(collectEnvironmentInfo());
-    setConsoleErrors(captureConsoleErrors ? consoleBufferRef.current?.getEntries() ?? [] : []);
-    setNetworkErrors(captureNetworkErrors ? networkBufferRef.current?.getEntries() ?? [] : []);
-    setBreadcrumbs(captureBreadcrumbs ? breadcrumbBufferRef.current?.getEntries() ?? [] : []);
+    const diag = getMergedDiagnostics();
+    if (!hasDraft && !minimized) {
+      setEnvInfo(collectEnvironmentInfo());
+    }
+    setConsoleErrors(diag.nextConsole);
+    setNetworkErrors(diag.nextNetwork);
+    setBreadcrumbs(diag.nextBreadcrumbs);
     setError(null);
     setSubmitResult(null);
     setConfirmDiscard(false);
     setCopiedRef(false);
+    setMinimized(false);
     setIsOpen(true);
-  }, [captureBreadcrumbs, captureConsoleErrors, captureNetworkErrors]);
+  }, [getMergedDiagnostics, hasDraft, minimized]);
+
+  const minimizeForCapture = useCallback(() => {
+    const diag = getMergedDiagnostics();
+    setConsoleErrors(diag.nextConsole);
+    setNetworkErrors(diag.nextNetwork);
+    setBreadcrumbs(diag.nextBreadcrumbs);
+    setConfirmDiscard(false);
+    setEditingShotId(null);
+    setSelectingArea(false);
+    setIsOpen(false);
+    setMinimized(true);
+    void persistDraftNow({
+      minimized: true,
+      consoleErrors: diag.nextConsole,
+      networkErrors: diag.nextNetwork,
+      breadcrumbs: diag.nextBreadcrumbs,
+    });
+    showBarFeedback('Navigate to another page, then click Capture.', false);
+  }, [getMergedDiagnostics, persistDraftNow, showBarFeedback]);
 
   const closeImmediately = useCallback(() => {
     setIsOpen(false);
+    setMinimized(false);
     setSelectingArea(false);
     setEditingShotId(null);
     setConfirmDiscard(false);
@@ -474,6 +694,11 @@ export function BugDrop({
   }, [closeImmediately, hasDraft]);
 
   const resetForm = useCallback(() => {
+    draftIdRef.current = createDraftId();
+    baseConsoleErrorsRef.current = [];
+    baseNetworkErrorsRef.current = [];
+    baseBreadcrumbsRef.current = [];
+    void clearDraft(projectKey);
     setTitle('');
     setDescription('');
     setCategory('bug');
@@ -484,10 +709,67 @@ export function BugDrop({
     setScreenshots([]);
     setShowDetails(false);
     setConfirmDiscard(false);
+    setMinimized(false);
     setError(null);
     setSubmitResult(null);
     setCopiedRef(false);
-  }, [defaultReporter?.email, defaultReporter?.name]);
+  }, [defaultReporter?.email, defaultReporter?.name, projectKey]);
+
+  const discardDraft = useCallback(() => {
+    resetForm();
+    closeImmediately();
+  }, [closeImmediately, resetForm]);
+
+  const handleCaptureBarPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const bar = captureBarRef.current;
+    if (!bar) return;
+
+    const rect = bar.getBoundingClientRect();
+    const state = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+
+    const onMove = (me: PointerEvent) => {
+      if (me.pointerId !== state.pointerId) return;
+      const dx = me.clientX - state.startX;
+      const dy = me.clientY - state.startY;
+      if (!state.moved && Math.hypot(dx, dy) < 4) return;
+      state.moved = true;
+      setCaptureBarDragging(true);
+      const w = bar.offsetWidth || 320;
+      const h = bar.offsetHeight || 42;
+      setCaptureBarPos({
+        x: Math.max(8, Math.min(window.innerWidth - w - 8, state.originX + dx)),
+        y: Math.max(8, Math.min(window.innerHeight - h - 8, state.originY + dy)),
+      });
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      cleanupBarDragRef.current = null;
+    };
+
+    const onUp = (ue: PointerEvent) => {
+      if (ue.pointerId !== state.pointerId) return;
+      cleanup();
+      if (state.moved) setCaptureBarDragging(false);
+    };
+
+    cleanupBarDragRef.current?.();
+    cleanupBarDragRef.current = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
 
   useEffect(() => {
     if (!keyboardShortcut || isExcluded || typeof window === 'undefined') return;
@@ -502,6 +784,8 @@ export function BugDrop({
       } else if (e.key === 'Escape') {
         if (selectingArea) {
           setSelectingArea(false);
+          if (captureSourceRef.current === 'bar') setMinimized(true);
+          else setIsOpen(true);
         } else if (editingShotId) {
           setEditingShotId(null);
         } else if (isOpen) {
@@ -513,46 +797,98 @@ export function BugDrop({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [editingShotId, isExcluded, isOpen, keyboardShortcut, openWidget, requestClose, selectingArea]);
 
-  const addScreenshot = useCallback((shot: ScreenshotItem, openInEditor = false) => {
-    setScreenshots((prev) => {
-      if (prev.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS) {
-        setError(`You can attach up to ${BUGDROP_CONSTANTS.MAX_SCREENSHOTS} screenshots.`);
-        return prev;
+  const addScreenshot = useCallback(
+    (rawShot: ScreenshotItem, openInEditor = false, fromBar = false) => {
+      const current = screenshotsRef.current;
+      if (current.length >= maxShots) {
+        const msg = fromBar
+          ? `Maximum of ${maxShots} screenshots reached.`
+          : `You can attach up to ${maxShots} screenshots.`;
+        if (fromBar) showBarFeedback(msg, false);
+        else setError(msg);
+        return;
       }
-      return [...prev, shot];
+
+      const diag = getMergedDiagnostics();
+      const contextual = attachScreenshotContext(rawShot, {
+        stepIndex: diag.nextBreadcrumbs.length,
+      });
+      const next = [...current, contextual];
+      screenshotsRef.current = next;
+      setConsoleErrors(diag.nextConsole);
+      setNetworkErrors(diag.nextNetwork);
+      setBreadcrumbs(diag.nextBreadcrumbs);
+      setScreenshots(next);
+
+      void persistDraftNow({
+        minimized: fromBar ? true : minimized,
+        screenshots: next,
+        consoleErrors: diag.nextConsole,
+        networkErrors: diag.nextNetwork,
+        breadcrumbs: diag.nextBreadcrumbs,
+      });
+
+      if (fromBar) {
+        showBarFeedback(`Screenshot ${next.length}/${maxShots} saved.`);
+      } else if (openInEditor) {
+        setEditingShotId(contextual.id);
+      }
+    },
+    [getMergedDiagnostics, maxShots, minimized, persistDraftNow, showBarFeedback],
+  );
+
+  const moveScreenshot = useCallback((index: number, delta: -1 | 1) => {
+    setScreenshots((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      if (!item) return prev;
+      next.splice(target, 0, item);
+      return next;
     });
-    if (openInEditor) {
-      setEditingShotId(shot.id);
-    }
   }, []);
 
-  const handleCapturePage = async (areaMode = false) => {
-    if (screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS) {
-      setError(`Maximum of ${BUGDROP_CONSTANTS.MAX_SCREENSHOTS} screenshots reached.`);
+  const updateScreenshotCaption = useCallback((id: string, caption: string) => {
+    setScreenshots((prev) => prev.map((s) => (s.id === id ? { ...s, caption } : s)));
+  }, []);
+
+  const handleCapturePage = async (areaMode = false, fromBar = false) => {
+    if (screenshots.length >= maxShots) {
+      const msg = `Maximum of ${maxShots} screenshots reached.`;
+      if (fromBar) showBarFeedback(msg, false);
+      else setError(msg);
       return;
     }
+    captureSourceRef.current = fromBar ? 'bar' : 'modal';
     setError(null);
     setIsOpen(false);
     if (areaMode) {
+      if (fromBar) setMinimized(false);
       setSelectingArea(true);
       return;
     }
+    if (fromBar) setMinimized(false);
     setCapturing(true);
     try {
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
       const shot = await captureDomScreenshot();
-      addScreenshot(shot, true);
+      addScreenshot(shot, !fromBar, fromBar);
     } catch {
-      setError('Could not capture this page automatically. Try "Screen" or upload an image.');
+      const msg = 'Could not capture this page automatically. Try "Screen" or upload an image.';
+      if (fromBar) showBarFeedback(msg, false);
+      else setError(msg);
     } finally {
       setCapturing(false);
-      setIsOpen(true);
+      if (fromBar) setMinimized(true);
+      else setIsOpen(true);
     }
   };
 
   const handleAreaSelected = async (rect: { x: number; y: number; width: number; height: number }) => {
+    const fromBar = captureSourceRef.current === 'bar';
     setSelectingArea(false);
     setCapturing(true);
     setError(null);
@@ -573,18 +909,21 @@ export function BugDrop({
         width: rect.width * scaleX,
         height: rect.height * scaleY,
       });
-      addScreenshot(cropped, true);
+      addScreenshot(cropped, !fromBar, fromBar);
     } catch {
-      setError('Could not capture the selected area. Try "Screen" or upload an image.');
+      const msg = 'Could not capture the selected area. Try "Screen" or upload an image.';
+      if (fromBar) showBarFeedback(msg, false);
+      else setError(msg);
     } finally {
       setCapturing(false);
-      setIsOpen(true);
+      if (fromBar) setMinimized(true);
+      else setIsOpen(true);
     }
   };
 
   const handleScreenCapture = async () => {
-    if (screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS) {
-      setError(`Maximum of ${BUGDROP_CONSTANTS.MAX_SCREENSHOTS} screenshots reached.`);
+    if (screenshots.length >= maxShots) {
+      setError(`Maximum of ${maxShots} screenshots reached.`);
       return;
     }
     setError(null);
@@ -592,9 +931,9 @@ export function BugDrop({
     setCapturing(true);
     try {
       const shot = await captureScreenScreenshot();
-      addScreenshot(shot, true);
-    } catch {
-      setError('Screen capture was cancelled or is not available in this browser.');
+      addScreenshot(shot, true, false);
+    } catch (err) {
+      setError(formatScreenCaptureError(err));
     } finally {
       setCapturing(false);
       setIsOpen(true);
@@ -604,14 +943,15 @@ export function BugDrop({
   const handleFiles = async (files: FileList | File[]) => {
     setError(null);
     const list = Array.from(files);
-    for (const file of list) {
-      if (screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS) {
-        setError(`Maximum of ${BUGDROP_CONSTANTS.MAX_SCREENSHOTS} screenshots reached.`);
+    for (let i = 0; i < list.length; i += 1) {
+      if (screenshots.length + i >= maxShots) {
+        setError(`Maximum of ${maxShots} screenshots reached.`);
         break;
       }
+      const file = list[i]!;
       try {
         const shot = await fileToScreenshot(file);
-        addScreenshot(shot);
+        addScreenshot(shot, false, false);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not load that image file.');
       }
@@ -661,6 +1001,7 @@ export function BugDrop({
     setConfirmDiscard(false);
     try {
       const turnstileToken = getTurnstileToken ? await getTurnstileToken() : undefined;
+      const diag = getMergedDiagnostics();
       const result = await client.submitReport({
         title: title.trim(),
         description: description.trim(),
@@ -674,9 +1015,9 @@ export function BugDrop({
               }
             : undefined,
         environment: envInfo,
-        consoleErrors,
-        networkErrors,
-        breadcrumbs,
+        consoleErrors: diag.nextConsole,
+        networkErrors: diag.nextNetwork,
+        breadcrumbs: diag.nextBreadcrumbs,
         screenshots,
         honeypot: honeypot || undefined,
         turnstileToken,
@@ -684,6 +1025,11 @@ export function BugDrop({
       });
 
       // Immediately clear screenshots & draft so reopening or "Report another" is always fresh.
+      draftIdRef.current = createDraftId();
+      baseConsoleErrorsRef.current = [];
+      baseNetworkErrorsRef.current = [];
+      baseBreadcrumbsRef.current = [];
+      void clearDraft(projectKey);
       setTitle('');
       setDescription('');
       setCategory('bug');
@@ -692,6 +1038,7 @@ export function BugDrop({
       setScreenshots([]);
       setShowDetails(false);
       setEditingShotId(null);
+      setMinimized(false);
       setCopiedRef(false);
 
       setSubmitResult(result);
@@ -727,7 +1074,7 @@ export function BugDrop({
       {renderTrigger && renderTrigger({ open: openWidget, isOpen })}
 
       <ShadowPortal theme={theme} accentColor={accentColor}>
-        {!renderTrigger && !isOpen && !selectingArea && collapsed && (
+        {!renderTrigger && !isOpen && !minimized && !selectingArea && !capturing && collapsed && (
           <button
             type="button"
             className="bd-edge-tab"
@@ -747,7 +1094,7 @@ export function BugDrop({
           </button>
         )}
 
-        {!renderTrigger && !isOpen && !selectingArea && !collapsed && (
+        {!renderTrigger && !isOpen && !minimized && !selectingArea && !capturing && !collapsed && (
           <div
             ref={triggerWrapRef}
             className="bd-trigger-wrap"
@@ -813,12 +1160,87 @@ export function BugDrop({
           </div>
         )}
 
+        {minimized && !isOpen && !selectingArea && !capturing && (
+          <>
+            {captureToast && (
+              <div className="bd-capture-toast" role="status" aria-live="polite">
+                {captureToast}
+              </div>
+            )}
+            <div
+              ref={captureBarRef}
+              className={`bd-capture-bar ${captureBarFlash ? 'bd-capture-bar--flash' : ''}`}
+              data-dragging={captureBarDragging ? 'true' : undefined}
+              style={
+                captureBarPos
+                  ? {
+                      left: `${captureBarPos.x}px`,
+                      top: `${captureBarPos.y}px`,
+                      bottom: 'auto',
+                      transform: 'none',
+                    }
+                  : undefined
+              }
+              role="region"
+              aria-label="Multi-page capture toolbar"
+              onPointerDown={handleCaptureBarPointerDown}
+            >
+              <span className="bd-capture-handle" aria-hidden="true" title="Drag to move">
+                <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+                  <circle cx="2.5" cy="2.5" r="1.2" />
+                  <circle cx="7.5" cy="2.5" r="1.2" />
+                  <circle cx="2.5" cy="7" r="1.2" />
+                  <circle cx="7.5" cy="7" r="1.2" />
+                  <circle cx="2.5" cy="11.5" r="1.2" />
+                  <circle cx="7.5" cy="11.5" r="1.2" />
+                </svg>
+              </span>
+              <span className="bd-capture-count" title="Attached screenshots">
+                {screenshots.length}/{maxShots}
+              </span>
+              <button
+                type="button"
+                className="bd-capture-btn"
+                disabled={capturing || screenshots.length >= maxShots}
+                onClick={() => void handleCapturePage(false, true)}
+              >
+                Capture Page
+              </button>
+              <button
+                type="button"
+                className="bd-capture-btn"
+                disabled={capturing || screenshots.length >= maxShots}
+                onClick={() => void handleCapturePage(true, true)}
+              >
+                Select Area
+              </button>
+              <button
+                type="button"
+                className="bd-capture-btn bd-capture-btn--primary"
+                onClick={openWidget}
+              >
+                Back to report
+              </button>
+              <button
+                type="button"
+                className="bd-capture-btn bd-capture-btn--icon"
+                aria-label="Discard draft"
+                title="Discard draft"
+                onClick={discardDraft}
+              >
+                ✕
+              </button>
+            </div>
+          </>
+        )}
+
         {selectingArea && (
           <AreaSelector
             onSelect={(rect) => void handleAreaSelected(rect)}
             onCancel={() => {
               setSelectingArea(false);
-              setIsOpen(true);
+              if (captureSourceRef.current === 'bar') setMinimized(true);
+              else setIsOpen(true);
             }}
           />
         )}
@@ -828,7 +1250,20 @@ export function BugDrop({
             screenshot={editingShot}
             onSave={(updated) => {
               setScreenshots((prev) =>
-                prev.map((s) => (s.id === editingShot.id ? { ...updated, id: editingShot.id } : s)),
+                prev.map((s) =>
+                  s.id === editingShot.id
+                    ? {
+                        ...s,
+                        ...updated,
+                        id: editingShot.id,
+                        capturedAt: s.capturedAt,
+                        pageUrl: s.pageUrl,
+                        pagePath: s.pagePath,
+                        caption: s.caption,
+                        stepIndex: s.stepIndex,
+                      }
+                    : s,
+                ),
               );
               setEditingShotId(null);
             }}
@@ -1054,7 +1489,7 @@ export function BugDrop({
                       <label className="bd-label">
                         Screenshots{' '}
                         <span className="bd-optional">
-                          ({screenshots.length}/{BUGDROP_CONSTANTS.MAX_SCREENSHOTS})
+                          ({screenshots.length}/{maxShots})
                         </span>
                       </label>
                       <div
@@ -1070,23 +1505,23 @@ export function BugDrop({
                           <button
                             type="button"
                             className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => void handleCapturePage(false)}
+                            disabled={capturing || screenshots.length >= maxShots}
+                            onClick={() => void handleCapturePage(false, false)}
                           >
                             {capturing ? 'Capturing…' : 'Capture Page'}
                           </button>
                           <button
                             type="button"
                             className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
-                            onClick={() => void handleCapturePage(true)}
+                            disabled={capturing || screenshots.length >= maxShots}
+                            onClick={() => void handleCapturePage(true, false)}
                           >
                             Select Area
                           </button>
                           <button
                             type="button"
                             className="bd-btn bd-btn--sm"
-                            disabled={capturing || screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            disabled={capturing || screenshots.length >= maxShots}
                             onClick={() => void handleScreenCapture()}
                           >
                             Screen
@@ -1094,10 +1529,19 @@ export function BugDrop({
                           <button
                             type="button"
                             className="bd-btn bd-btn--sm"
-                            disabled={screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS}
+                            disabled={screenshots.length >= maxShots}
                             onClick={() => fileInputRef.current?.click()}
                           >
                             Upload
+                          </button>
+                          <button
+                            type="button"
+                            className="bd-btn bd-btn--sm"
+                            disabled={capturing || screenshots.length >= maxShots}
+                            onClick={minimizeForCapture}
+                            title="Minimize report to navigate to another page and capture more screenshots"
+                          >
+                            Capture another page
                           </button>
                           <input
                             ref={fileInputRef}
@@ -1114,32 +1558,81 @@ export function BugDrop({
                           />
                         </div>
                         <p className="bd-dropzone-hint">
-                          Drag &amp; drop an image here or press Ctrl+V to paste a screenshot.
+                          Drag &amp; drop, press Ctrl+V to paste, or click &ldquo;Capture another page&rdquo; to keep this draft while navigating.
                         </p>
 
                         {screenshots.length > 0 && (
                           <div className="bd-shot-grid" style={{ marginTop: 10 }}>
-                            {screenshots.map((shot) => (
-                              <div key={shot.id} className="bd-shot-card">
-                                <img src={shot.dataUrl} alt={shot.filename} />
-                                <div className="bd-shot-overlay">
-                                  <button
-                                    type="button"
-                                    className="bd-shot-mini-btn"
-                                    onClick={() => setEditingShotId(shot.id)}
-                                  >
-                                    Annotate
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="bd-shot-mini-btn bd-shot-mini-btn--danger"
-                                    aria-label={`Remove ${shot.filename}`}
-                                    onClick={() =>
-                                      setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
-                                    }
-                                  >
-                                    ✕
-                                  </button>
+                            {screenshots.map((shot, idx) => (
+                              <div key={shot.id} className="bd-shot-item">
+                                <div className="bd-shot-card">
+                                  <img src={shot.dataUrl} alt={shot.caption || shot.filename} />
+                                  <div className="bd-shot-top">
+                                    <span className="bd-shot-index">#{idx + 1}</span>
+                                    {screenshots.length > 1 && (
+                                      <div className="bd-shot-reorder">
+                                        <button
+                                          type="button"
+                                          className="bd-shot-mini-btn"
+                                          aria-label={`Move screenshot ${idx + 1} earlier`}
+                                          disabled={idx === 0}
+                                          onClick={() => moveScreenshot(idx, -1)}
+                                        >
+                                          ←
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="bd-shot-mini-btn"
+                                          aria-label={`Move screenshot ${idx + 1} later`}
+                                          disabled={idx === screenshots.length - 1}
+                                          onClick={() => moveScreenshot(idx, 1)}
+                                        >
+                                          →
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="bd-shot-overlay">
+                                    <button
+                                      type="button"
+                                      className="bd-shot-mini-btn"
+                                      onClick={() => setEditingShotId(shot.id)}
+                                    >
+                                      Annotate
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="bd-shot-mini-btn bd-shot-mini-btn--danger"
+                                      aria-label={`Remove ${shot.filename}`}
+                                      onClick={() =>
+                                        setScreenshots((prev) => prev.filter((s) => s.id !== shot.id))
+                                      }
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="bd-shot-meta">
+                                  {shot.pagePath && (
+                                    <span
+                                      className="bd-shot-path"
+                                      title={shot.pageUrl || shot.pagePath}
+                                    >
+                                      {shot.pagePath}
+                                      {typeof shot.stepIndex === 'number' && shot.stepIndex > 0
+                                        ? ` · step ${shot.stepIndex}`
+                                        : ''}
+                                    </span>
+                                  )}
+                                  <input
+                                    type="text"
+                                    className="bd-shot-caption"
+                                    maxLength={BUGDROP_CONSTANTS.MAX_SCREENSHOT_CAPTION_LENGTH}
+                                    placeholder="Add short note (optional)"
+                                    aria-label={`Caption for screenshot ${idx + 1}`}
+                                    value={shot.caption ?? ''}
+                                    onChange={(e) => updateScreenshotCaption(shot.id, e.target.value)}
+                                  />
                                 </div>
                               </div>
                             ))}
@@ -1189,7 +1682,7 @@ export function BugDrop({
                   {confirmDiscard && (
                     <div className="bd-draft-bar" role="alertdialog" aria-label="Discard draft confirmation">
                       <span>
-                        <strong>Discard this draft?</strong> Your message will be cleared.
+                        <strong>Discard this draft?</strong> Keep it minimized to capture another page, or clear it.
                       </span>
                       <div className="bd-editor-group">
                         <button
@@ -1202,11 +1695,15 @@ export function BugDrop({
                         <button
                           type="button"
                           className="bd-btn bd-btn--sm"
+                          onClick={minimizeForCapture}
+                        >
+                          Keep as draft
+                        </button>
+                        <button
+                          type="button"
+                          className="bd-btn bd-btn--sm"
                           style={{ color: 'var(--bd-danger)', borderColor: 'var(--bd-danger)' }}
-                          onClick={() => {
-                            resetForm();
-                            closeImmediately();
-                          }}
+                          onClick={discardDraft}
                         >
                           Discard
                         </button>

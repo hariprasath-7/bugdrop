@@ -12,8 +12,25 @@ export {
   type EnvironmentInfo,
   type NetworkErrorEntry,
   type ReporterInfo,
+  type ScreenshotContextEntry,
   type ScreenshotItem,
 } from './types';
+
+export {
+  attachScreenshotContext,
+  BUGDROP_DRAFT_TTL_MS,
+  buildScreenshotContextMetadata,
+  clearDraft,
+  createDraftId,
+  dehydrateScreenshots,
+  hydrateDraftScreenshots,
+  loadDraft,
+  purgeStaleDrafts,
+  resolveMaxScreenshots,
+  saveDraft,
+  type BugDropDraft,
+  type BugDropDraftScreenshotRecord,
+} from './draftStore';
 
 export {
   BreadcrumbBuffer,
@@ -33,6 +50,7 @@ export {
   cropScreenshot,
   dataUrlToScreenshot,
   fileToScreenshot,
+  formatScreenCaptureError,
   loadImageFromSrc,
 } from './screenshot';
 export {

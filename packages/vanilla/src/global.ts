@@ -9,6 +9,12 @@ function readBool(value: string | null, fallback: boolean): boolean {
   return fallback;
 }
 
+function readPositiveInt(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const parsed = Number.parseInt(value.trim(), 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : undefined;
+}
+
 function autoInitFromScript(): BugDropInstance | null {
   if (typeof document === 'undefined') return null;
   const script =
@@ -54,6 +60,7 @@ function autoInitFromScript(): BugDropInstance | null {
     draggable: readBool(script.getAttribute('data-draggable'), true),
     collapsible: readBool(script.getAttribute('data-collapsible'), true),
     keyboardShortcut: readBool(script.getAttribute('data-keyboard-shortcut'), true),
+    maxScreenshots: readPositiveInt(script.getAttribute('data-max-screenshots')),
   });
 }
 

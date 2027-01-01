@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearDraft, collectEnvironmentInfo, saveDraft } from '@bugdrop-js/core';
 import { initBugDrop, type BugDropInstance } from '../src';
 
 function getShadowRoot(): ShadowRoot {
@@ -13,6 +14,7 @@ describe('@bugdrop-js/vanilla', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
@@ -198,5 +200,74 @@ describe('@bugdrop-js/vanilla', () => {
     const res = await instance.reportError(new Error('Vanilla crash'));
     expect(res).toEqual({ id: 'bd-v-err', status: 'created' });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports multi-page capture bar, maxScreenshots, and restores persisted drafts', async () => {
+    instance = initBugDrop({
+      endpoint: 'https://bugdrop.example.com',
+      projectKey: 'mp-vanilla-app',
+      maxScreenshots: 5,
+      captureConsoleErrors: false,
+    });
+
+    instance.open();
+    const shadow = getShadowRoot();
+    expect(shadow.textContent).toContain('(0/5)');
+
+    const titleInput = shadow.querySelector('#bd-title') as HTMLInputElement;
+    titleInput.value = 'Cross-page bug';
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const captureMoreBtn = Array.from(shadow.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Capture another page'),
+    ) as HTMLButtonElement;
+    captureMoreBtn.click();
+
+    expect(shadow.querySelector('.bd-capture-bar')).not.toBeNull();
+    expect(shadow.querySelector('.bd-capture-bar')?.textContent).toContain('0/5');
+    expect(shadow.querySelector('.bd-dialog')).toBeNull();
+
+    const resumeBtn = Array.from(shadow.querySelectorAll('.bd-capture-bar button')).find((b) =>
+      b.textContent?.includes('Back to report'),
+    ) as HTMLButtonElement;
+    resumeBtn.click();
+    expect((shadow.querySelector('#bd-title') as HTMLInputElement).value).toBe('Cross-page bug');
+
+    instance.destroy();
+    instance = null;
+    await clearDraft('mp-vanilla-app');
+
+    await saveDraft({
+      id: 'v-reload-1',
+      projectKey: 'mp-vanilla-reload',
+      title: 'Saved before reload',
+      description: 'Draft persisted',
+      category: 'ui',
+      severity: 'medium',
+      reporterName: '',
+      reporterEmail: '',
+      minimized: true,
+      envInfo: collectEnvironmentInfo(),
+      consoleErrors: [],
+      networkErrors: [],
+      breadcrumbs: [],
+      screenshots: [],
+      updatedAt: Date.now(),
+    });
+
+    instance = initBugDrop({
+      endpoint: 'https://bugdrop.example.com',
+      projectKey: 'mp-vanilla-reload',
+      captureConsoleErrors: false,
+    });
+    await vi.waitFor(() => {
+      const s2 = getShadowRoot();
+      expect(s2.querySelector('.bd-capture-bar')).not.toBeNull();
+    });
+
+    const discardBtn = getShadowRoot().querySelector('[aria-label="Discard draft"]') as HTMLButtonElement;
+    discardBtn.click();
+    expect(getShadowRoot().querySelector('.bd-capture-bar')).toBeNull();
+    await clearDraft('mp-vanilla-reload');
   });
 });

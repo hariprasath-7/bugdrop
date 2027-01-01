@@ -52,6 +52,21 @@ export interface ScreenshotItem {
   blob: Blob;
   width: number;
   height: number;
+  capturedAt?: string;
+  pageUrl?: string;
+  pagePath?: string;
+  caption?: string;
+  stepIndex?: number;
+}
+
+export interface ScreenshotContextEntry {
+  index: number;
+  filename: string;
+  capturedAt?: string;
+  pagePath?: string;
+  pageUrl?: string;
+  caption?: string;
+  stepIndex?: number;
 }
 
 export interface BugDropReportPayload {
@@ -65,7 +80,20 @@ export interface BugDropReportPayload {
   consoleErrors: ConsoleErrorEntry[];
   networkErrors?: NetworkErrorEntry[];
   breadcrumbs?: BreadcrumbEntry[];
-  screenshots?: Array<Pick<ScreenshotItem, 'filename' | 'mimeType' | 'dataUrl' | 'blob'>>;
+  screenshots?: Array<
+    Pick<
+      ScreenshotItem,
+      | 'filename'
+      | 'mimeType'
+      | 'dataUrl'
+      | 'blob'
+      | 'capturedAt'
+      | 'pageUrl'
+      | 'pagePath'
+      | 'caption'
+      | 'stepIndex'
+    >
+  >;
   honeypot?: string;
   turnstileToken?: string;
   metadata?: Record<string, string | number | boolean | null>;
@@ -87,7 +115,7 @@ export interface BugDropClientConfig {
 }
 
 export const BUGDROP_CONSTANTS = {
-  MAX_SCREENSHOTS: 3,
+  MAX_SCREENSHOTS: 6,
   MAX_IMAGE_WIDTH: 1440,
   MAX_IMAGE_BYTES: 2 * 1024 * 1024, // 2 MB client cap
   MAX_CONSOLE_ERRORS: 30,
@@ -97,4 +125,6 @@ export const BUGDROP_CONSTANTS = {
   MAX_ERROR_STACK_LENGTH: 3000,
   MAX_URL_LENGTH: 512,
   MAX_BREADCRUMB_LENGTH: 160,
+  MAX_SCREENSHOT_CAPTION_LENGTH: 120,
+  MAX_SCREENSHOT_CONTEXT_METADATA_LENGTH: 3500,
 } as const;

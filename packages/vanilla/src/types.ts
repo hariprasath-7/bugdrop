@@ -53,6 +53,8 @@ export interface BugDropVanillaOptions {
   draggable?: boolean;
   /** Allow tucking the trigger pill into an edge tab. Defaults to true. */
   collapsible?: boolean;
+  /** Maximum number of screenshots allowed per report. Defaults to BUGDROP_CONSTANTS.MAX_SCREENSHOTS (6). */
+  maxScreenshots?: number;
   /** Prefilled reporter name/email. */
   defaultReporter?: { name?: string; email?: string };
   /** Extra non-sensitive key/value metadata. */

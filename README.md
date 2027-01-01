@@ -150,7 +150,10 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
   - **Collapsible edge tab**: click the tuck chevron (`‹`/`›`) to collapse into a slim edge handle at the same height on the nearest side.
   - **Keyboard shortcut**: press **`Alt + Shift + B`** to open/close from anywhere.
 - **Screenshots & annotation editor**
-  - Up to **3 screenshots** per report via **Capture Page** (`modern-screenshot`), **Select Area**, **Screen** (`getDisplayMedia` fallback), **Upload**, **Drag & Drop**, or **Ctrl+V / Cmd+V paste**.
+  - Up to **6 screenshots** per report (configurable via `maxScreenshots`) via **Capture Page** (`modern-screenshot`), **Select Area**, **Screen** (`getDisplayMedia` fallback with clear error messages for HTTP/unsupported/blocked/cancelled states), **Upload**, **Drag & Drop**, or **Ctrl+V / Cmd+V paste**.
+  - **Multi-page capture bar**: click **Capture another page** (or **Keep as draft** when closing) to minimize the modal into a draggable floating pill (`Capture Page`, `Select Area`, count badge, `Back to report`, `Discard`). Navigate across SPA routes or full page reloads — capturing from the bar stays minimized with a flash & toast, and breadcrumbs keep recording steps across pages.
+  - **Auto-saved tab-scoped drafts**: text & screenshots persist across reloads (`sessionStorage` metadata + `IndexedDB` blobs, with in-memory fallback and 24-hour stale draft cleanup). Reopening after reload restores cleanly as the minimized capture bar.
+  - **Ordered screenshots with context**: reorder screenshots (`←` / `→`), add optional per-shot captions, and automatically record each shot's redacted `pagePath` / `pageUrl`, timestamp, and `stepIndex` (sent via `metadata.screenshotContext` for backward compatibility with `bugdrop-server`).
   - Client-side resize & compression (`maxWidth: 1440px`, WebP `0.80`, `≤ 2 MB` each).
   - Built-in canvas editor: **Box**, **Arrow**, **Draw**, **Blur / Redact**, **Text**, **Crop**, colors, **Undo**, and **Clear**.
 - **Production UX & safety**
@@ -189,6 +192,7 @@ See [`packages/vanilla/README.md`](./packages/vanilla/README.md) for all `data-*
 | `captureBreadcrumbs` | `boolean` | `true` | Attach last 25 route changes & safe clicks (never input values). |
 | `draggable` | `boolean` | `true` | Allow users to drag the button (saved in `localStorage`). |
 | `collapsible` | `boolean` | `true` | Allow tucking the button into an edge tab. |
+| `maxScreenshots` | `number` | `6` | Maximum screenshots per report (`1–20`; match your `bugdrop-server` cap). |
 | `defaultReporter` | `{ name?: string; email?: string }` | `undefined` | Prefill name/email for signed-in users. |
 | `metadata` | `Record<string, string \| number \| boolean \| null>` | `undefined` | Extra non-sensitive key/value context (e.g. `{ role, version }`). |
 | `renderTrigger` | `({ open, isOpen }) => ReactNode` | `undefined` | Replace the floating button with your own UI element (e.g. sidebar link). |

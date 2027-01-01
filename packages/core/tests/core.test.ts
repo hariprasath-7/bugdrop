@@ -1,14 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  attachScreenshotContext,
   BreadcrumbBuffer,
+  BUGDROP_CONSTANTS,
   BugDropApiError,
   BugDropClient,
+  buildScreenshotContextMetadata,
+  clearDraft,
   collectEnvironmentInfo,
   ConsoleErrorBuffer,
+  formatScreenCaptureError,
+  loadDraft,
   matchesExcludePath,
   NetworkErrorBuffer,
   normalizeRect,
   redactUrl,
+  resolveMaxScreenshots,
+  saveDraft,
 } from '../src/index';
 
 describe('ConsoleErrorBuffer', () => {
@@ -235,6 +243,120 @@ describe('NetworkErrorBuffer and BreadcrumbBuffer', () => {
       input.remove();
     } finally {
       uninstall();
+    }
+  });
+});
+
+describe('multi-page draft store and screenshot context', () => {
+  it('resolves maxScreenshots with safe bounds', () => {
+    expect(resolveMaxScreenshots()).toBe(BUGDROP_CONSTANTS.MAX_SCREENSHOTS);
+    expect(resolveMaxScreenshots(0)).toBe(BUGDROP_CONSTANTS.MAX_SCREENSHOTS);
+    expect(resolveMaxScreenshots(4)).toBe(4);
+    expect(resolveMaxScreenshots(99)).toBe(20);
+  });
+
+  it('encodes compact screenshotContext metadata and redacts URLs', () => {
+    const shot = attachScreenshotContext(
+      {
+        id: 's1',
+        filename: 'page-1.webp',
+        mimeType: 'image/webp',
+        dataUrl: 'data:image/webp;base64,AA==',
+        blob: new Blob([new Uint8Array([1])], { type: 'image/webp' }),
+        width: 800,
+        height: 600,
+      },
+      {
+        pageUrl: 'https://example.com/learn?token=secret123',
+        pagePath: '/learn',
+        caption: 'After clicking back',
+        stepIndex: 5,
+      },
+    );
+
+    const meta = buildScreenshotContextMetadata([shot], { env: 'staging' });
+    expect(meta?.env).toBe('staging');
+    const parsed = JSON.parse(String(meta?.screenshotContext));
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      index: 1,
+      filename: 'page-1.webp',
+      pagePath: '/learn',
+      caption: 'After clicking back',
+      stepIndex: 5,
+    });
+    expect(parsed[0].pageUrl).toContain('%5Bredacted%5D');
+  });
+
+  it('saves, loads, expires, and clears drafts with fallback storage', async () => {
+    window.sessionStorage.clear();
+    await saveDraft({
+      id: 'draft-test-1',
+      projectKey: 'mp-test',
+      title: 'Redirect bug',
+      description: 'Clicking back redirects to exercise 1.',
+      category: 'bug',
+      severity: 'medium',
+      reporterName: 'Ada',
+      reporterEmail: 'ada@example.com',
+      minimized: true,
+      envInfo: collectEnvironmentInfo(),
+      consoleErrors: [],
+      networkErrors: [],
+      breadcrumbs: [],
+      screenshots: [
+        {
+          id: 'shot-1',
+          filename: 'p1.webp',
+          mimeType: 'image/webp',
+          blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }),
+          width: 100,
+          height: 80,
+          pagePath: '/exercise-2',
+          caption: 'Start page',
+          stepIndex: 3,
+        },
+      ],
+      updatedAt: Date.now(),
+    });
+
+    const loaded = await loadDraft('mp-test');
+    expect(loaded).not.toBeNull();
+    expect(loaded?.title).toBe('Redirect bug');
+    expect(loaded?.minimized).toBe(true);
+    expect(loaded?.screenshots).toHaveLength(1);
+    expect(loaded?.screenshots[0]?.pagePath).toBe('/exercise-2');
+
+    await clearDraft('mp-test');
+    expect(await loadDraft('mp-test')).toBeNull();
+  });
+
+  it('distinguishes screen capture error reasons clearly', () => {
+    const origSecure = window.isSecureContext;
+    const origMedia = navigator.mediaDevices;
+    try {
+      Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+      expect(formatScreenCaptureError(new Error('nope'))).toContain('HTTPS');
+
+      Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: undefined,
+        configurable: true,
+      });
+      expect(formatScreenCaptureError(new Error('nope'))).toContain('not supported');
+
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: { getDisplayMedia: vi.fn() },
+        configurable: true,
+      });
+      const cancelErr = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+      expect(formatScreenCaptureError(cancelErr)).toContain('cancelled or permission was denied');
+
+      const secErr = Object.assign(new Error('policy'), { name: 'SecurityError' });
+      expect(formatScreenCaptureError(secErr)).toContain('security policy');
+    } finally {
+      Object.defineProperty(window, 'isSecureContext', { value: origSecure, configurable: true });
+      Object.defineProperty(navigator, 'mediaDevices', { value: origMedia, configurable: true });
     }
   });
 });

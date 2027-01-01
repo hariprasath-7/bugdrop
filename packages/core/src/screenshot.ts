@@ -188,10 +188,45 @@ export async function captureDomScreenshot(options?: {
 }
 
 /**
+ * Converts a screen-capture error into a clear, actionable message for users.
+ */
+export function formatScreenCaptureError(err: unknown): string {
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    return 'Screen capture requires HTTPS (or localhost). Use "Capture Page", "Select Area", or "Upload" instead.';
+  }
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.mediaDevices ||
+    typeof navigator.mediaDevices.getDisplayMedia !== 'function'
+  ) {
+    return 'Screen capture is not supported in this browser. Use "Capture Page", "Select Area", or "Upload" instead.';
+  }
+  if (err && typeof err === 'object' && 'name' in err) {
+    const name = String((err as { name?: unknown }).name);
+    if (name === 'NotAllowedError' || name === 'AbortError') {
+      return 'Screen capture was cancelled or permission was denied.';
+    }
+    if (name === 'SecurityError') {
+      return 'Screen capture is blocked by this page’s security policy. Use "Capture Page" or "Upload" instead.';
+    }
+    if (name === 'NotFoundError' || name === 'NotReadableError') {
+      return 'No screen or window could be captured right now. Try "Capture Page" or "Upload".';
+    }
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  return 'Screen capture failed. Try "Capture Page", "Select Area", or "Upload" instead.';
+}
+
+/**
  * Captures the screen/tab via the native browser `getDisplayMedia` API.
  * Useful when DOM capture hits cross-origin images, iframes, or WebGL canvases.
  */
 export async function captureScreenScreenshot(): Promise<ScreenshotItem> {
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    throw new Error('Screen capture requires HTTPS (or localhost).');
+  }
   if (
     typeof navigator === 'undefined' ||
     !navigator.mediaDevices ||

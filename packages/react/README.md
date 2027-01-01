@@ -5,7 +5,7 @@ A lightweight, Shadow DOM-isolated React & Next.js bug-reporting widget that sen
 - Works with **React 18 & 19**, **Vite**, and **Next.js App Router** (`'use client'`, SSR-safe).
 - Zero CSS conflicts (Tailwind, Bootstrap, resets) thanks to **Shadow DOM** isolation.
 - Mobile-ready: auto-compacts into a circular icon on `≤ 640px`, lifts `76px` above bottom nav bars, draggable with `localStorage` persistence, and tuckable into a slim edge tab.
-- Built-in screenshot pipeline: **Capture Page**, **Select Area**, **Screen**, **Upload**, **Drag & Drop**, **Ctrl/Cmd+V paste**, plus **Box / Arrow / Draw / Blur / Text / Crop** annotation editor.
+- Built-in screenshot pipeline: **Capture Page**, **Select Area**, **Screen**, **Upload**, **Drag & Drop**, **Ctrl/Cmd+V paste**, **multi-page capture bar** (auto-saved `sessionStorage` + `IndexedDB` tab-scoped drafts), screenshot reordering & captions, plus **Box / Arrow / Draw / Blur / Text / Crop** annotation editor.
 
 ## Get Started (30 seconds)
 
@@ -76,6 +76,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 | `showBranding` | `true` | Show *"Powered by BugDrop"* footer credit. |
 | `draggable` | `true` | Drag button anywhere (double-click to reset). |
 | `collapsible` | `true` | Allow tucking into a slim edge tab. |
+| `maxScreenshots` | `6` | Maximum screenshots per report (`1–20`; match your `bugdrop-server` cap). |
 | `keyboardShortcut` | `true` | Toggle modal with `Alt+Shift+B`. |
 | `enabled` | `true` | Show/enable the widget (e.g. `enabled={Boolean(user)}`). |
 | `excludePaths` | `undefined` | Hide on matching paths (exact `/login`, wildcard `/auth/*`, or `RegExp`). |

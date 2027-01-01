@@ -37,6 +37,7 @@ Paste this right before `</body>`:
 | `data-show-branding` | `true` | Set `"false"` to hide *"Powered by BugDrop"*. |
 | `data-draggable` | `true` | Set `"false"` to disable dragging. |
 | `data-collapsible` | `true` | Set `"false"` to disable edge-tab tucking. |
+| `data-max-screenshots` | `6` | Maximum screenshots per report (`1–20`; match your `bugdrop-server` cap). |
 | `data-keyboard-shortcut` | `true` | Set `"false"` to disable `Alt+Shift+B`. |
 | `data-enabled` | `true` | Set `"false"` to disable the widget. |
 | `data-exclude-paths` | `undefined` | Comma-separated routes to hide on (e.g. `"/login,/auth/*"`). |

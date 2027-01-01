@@ -1,9 +1,13 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { saveDraft, clearDraft, collectEnvironmentInfo } from '@bugdrop-js/core';
 import { BugDrop, BugDropErrorBoundary } from '../src/index';
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  window.sessionStorage.clear();
+  await clearDraft('mp-restore-test');
+  await clearDraft('mp-react-test');
   document.querySelectorAll('[data-bugdrop-root="true"]').forEach((el) => el.remove());
   vi.restoreAllMocks();
 });
@@ -261,5 +265,87 @@ describe('<BugDrop />', () => {
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     consoleErrSpy.mockRestore();
+  });
+
+  it('minimizes to floating capture bar, supports maxScreenshots, and restores saved draft on reload', async () => {
+    render(
+      <BugDrop
+        endpoint="http://localhost:8787"
+        projectKey="mp-react-test"
+        defaultOpen
+        maxScreenshots={4}
+      />,
+    );
+
+    const shadow = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+    expect(shadow.textContent).toContain('(0/4)');
+
+    fireEvent.change(shadow.querySelector('#bd-title') as HTMLInputElement, {
+      target: { value: 'Nav bug across pages' },
+    });
+
+    const captureMoreBtn = Array.from(shadow.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Capture another page'),
+    ) as HTMLButtonElement;
+    fireEvent.click(captureMoreBtn);
+
+    await waitFor(() => {
+      const bar = shadow.querySelector('.bd-capture-bar');
+      expect(bar).not.toBeNull();
+      expect(bar?.textContent).toContain('0/4');
+      expect(shadow.querySelector('.bd-dialog')).toBeNull();
+    });
+
+    const resumeBtn = Array.from(shadow.querySelectorAll('.bd-capture-bar button')).find((b) =>
+      b.textContent?.includes('Back to report'),
+    ) as HTMLButtonElement;
+    fireEvent.click(resumeBtn);
+
+    await waitFor(() => {
+      expect((shadow.querySelector('#bd-title') as HTMLInputElement).value).toBe(
+        'Nav bug across pages',
+      );
+    });
+
+    // Discard confirmation now offers "Keep as draft" to minimize cleanly.
+    fireEvent.click(shadow.querySelector('[aria-label="Close"]') as HTMLButtonElement);
+    await waitFor(() => {
+      expect(shadow.textContent).toContain('Keep as draft');
+    });
+    const keepDraftBtn = Array.from(shadow.querySelectorAll('.bd-draft-bar button')).find((b) =>
+      b.textContent?.includes('Keep as draft'),
+    ) as HTMLButtonElement;
+    fireEvent.click(keepDraftBtn);
+    await waitFor(() => {
+      expect(shadow.querySelector('.bd-capture-bar')).not.toBeNull();
+    });
+
+    // Simulate reload by seeding a draft and mounting a fresh <BugDrop />.
+    cleanup();
+    document.querySelectorAll('[data-bugdrop-root="true"]').forEach((el) => el.remove());
+
+    await saveDraft({
+      id: 'reload-draft-1',
+      projectKey: 'mp-restore-test',
+      title: 'Restored title',
+      description: 'Restored description',
+      category: 'bug',
+      severity: 'medium',
+      reporterName: '',
+      reporterEmail: '',
+      minimized: false,
+      envInfo: collectEnvironmentInfo(),
+      consoleErrors: [],
+      networkErrors: [],
+      breadcrumbs: [],
+      screenshots: [],
+      updatedAt: Date.now(),
+    });
+
+    render(<BugDrop endpoint="http://localhost:8787" projectKey="mp-restore-test" />);
+    await waitFor(() => {
+      const shadow2 = document.querySelector('[data-bugdrop-root="true"]')?.shadowRoot!;
+      expect(shadow2.querySelector('.bd-capture-bar')).not.toBeNull();
+    });
   });
 });

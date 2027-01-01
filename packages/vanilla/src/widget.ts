@@ -1,4 +1,5 @@
 import {
+  attachScreenshotContext,
   BreadcrumbBuffer,
   BUGDROP_CONSTANTS,
   BUGDROP_SHADOW_CSS,
@@ -6,12 +7,21 @@ import {
   BugDropClient,
   captureDomScreenshot,
   captureScreenScreenshot,
+  clearDraft,
   collectEnvironmentInfo,
   ConsoleErrorBuffer,
+  createDraftId,
   cropScreenshot,
+  dehydrateScreenshots,
   fileToScreenshot,
+  formatScreenCaptureError,
+  hydrateDraftScreenshots,
+  loadDraft,
   matchesExcludePath,
   NetworkErrorBuffer,
+  purgeStaleDrafts,
+  resolveMaxScreenshots,
+  saveDraft,
   type BreadcrumbEntry,
   type BugCategory,
   type BugDropSubmitResult,
@@ -137,18 +147,35 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   const draggable = options.draggable ?? true;
   const collapsible = options.collapsible ?? true;
   const hideTrigger = options.hideTrigger ?? false;
+  const maxShots = resolveMaxScreenshots(options.maxScreenshots);
 
   const posStorageKey = `bugdrop:trigger-pos:${options.projectKey}`;
   const collapseStorageKey = `bugdrop:trigger-collapsed:${options.projectKey}`;
 
   let isOpen = options.defaultOpen ?? false;
+  let minimized = false;
   let selectingArea = false;
   let editingShotId: string | null = null;
   let confirmDiscard = false;
   let collapsed = false;
   let dragPos: { x: number; y: number } | null = null;
+  let captureBarPos: { x: number; y: number } | null = null;
+  let captureBarFlash = false;
+  let captureToast: string | null = null;
+  let captureSource: 'modal' | 'bar' = 'modal';
   let suppressClick = false;
   let cleanupDragListeners: (() => void) | null = null;
+  let cleanupBarDragListeners: (() => void) | null = null;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let flashTimer: ReturnType<typeof setTimeout> | null = null;
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let draftId = createDraftId();
+  let draftLoaded = false;
+  let destroyed = false;
+
+  let baseConsoleErrors: ConsoleErrorEntry[] = [];
+  let baseNetworkErrors: NetworkErrorEntry[] = [];
+  let baseBreadcrumbs: BreadcrumbEntry[] = [];
 
   let title = '';
   let description = '';
@@ -238,7 +265,108 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   const hasDraft = () =>
     !submitResult && (title.trim().length > 0 || description.trim().length > 0 || screenshots.length > 0);
 
+  const mergeUniqueByKey = <T extends { timestamp: string }>(
+    base: T[],
+    live: T[],
+    getKey: (item: T) => string,
+    maxLen: number,
+  ): T[] => {
+    const seen = new Set<string>();
+    const merged: T[] = [];
+    for (const item of [...base, ...live]) {
+      const key = getKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(item);
+    }
+    return merged.length > maxLen ? merged.slice(merged.length - maxLen) : merged;
+  };
+
+  const getMergedDiagnostics = () => {
+    const liveConsole = captureConsoleErrors ? consoleBuffer.getEntries() : [];
+    const liveNetwork = captureNetworkErrors ? networkBuffer.getEntries() : [];
+    const liveBreadcrumbs = captureBreadcrumbs ? breadcrumbBuffer.getEntries() : [];
+    return {
+      nextConsole: mergeUniqueByKey(
+        baseConsoleErrors,
+        liveConsole,
+        (e) => `${e.timestamp}|${e.level}|${e.message}`,
+        BUGDROP_CONSTANTS.MAX_CONSOLE_ERRORS,
+      ),
+      nextNetwork: mergeUniqueByKey(
+        baseNetworkErrors,
+        liveNetwork,
+        (e) => `${e.timestamp}|${e.method}|${e.url}|${e.status}`,
+        BUGDROP_CONSTANTS.MAX_NETWORK_ERRORS,
+      ),
+      nextBreadcrumbs: mergeUniqueByKey(
+        baseBreadcrumbs,
+        liveBreadcrumbs,
+        (e) => `${e.timestamp}|${e.type}|${e.message}`,
+        BUGDROP_CONSTANTS.MAX_BREADCRUMBS,
+      ),
+    };
+  };
+
+  const persistDraftNow = async (overrideMinimized?: boolean) => {
+    if (destroyed || submitResult) return;
+    const nextMinimized = overrideMinimized ?? minimized;
+    if (!nextMinimized && !hasDraft()) {
+      await clearDraft(options.projectKey);
+      return;
+    }
+    const diag = getMergedDiagnostics();
+    await saveDraft({
+      id: draftId,
+      projectKey: options.projectKey,
+      title,
+      description,
+      category,
+      severity,
+      reporterName,
+      reporterEmail,
+      minimized: nextMinimized,
+      envInfo,
+      consoleErrors: diag.nextConsole,
+      networkErrors: diag.nextNetwork,
+      breadcrumbs: diag.nextBreadcrumbs,
+      screenshots: dehydrateScreenshots(screenshots),
+      updatedAt: Date.now(),
+    });
+  };
+
+  const scheduleSaveDraft = () => {
+    if (!draftLoaded || destroyed || submitResult) return;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      void persistDraftNow();
+    }, 150);
+  };
+
+  const showBarFeedback = (message: string, flash = true) => {
+    captureToast = message;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      captureToast = null;
+      if (!destroyed && minimized && !isOpen) render();
+    }, 2200);
+    if (flash) {
+      captureBarFlash = true;
+      if (flashTimer) clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        captureBarFlash = false;
+        if (!destroyed && minimized && !isOpen) render();
+      }, 600);
+    }
+  };
+
   const resetForm = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    draftId = createDraftId();
+    baseConsoleErrors = [];
+    baseNetworkErrors = [];
+    baseBreadcrumbs = [];
+    void clearDraft(options.projectKey);
     title = '';
     description = '';
     category = 'bug';
@@ -249,6 +377,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     screenshots = [];
     showDetails = false;
     confirmDiscard = false;
+    minimized = false;
     errorMsg = null;
     submitResult = null;
     copiedRef = false;
@@ -256,14 +385,18 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
 
   const openWidget = () => {
     if (isRouteExcluded()) return;
-    envInfo = collectEnvironmentInfo();
-    consoleErrors = captureConsoleErrors ? consoleBuffer.getEntries() : [];
-    networkErrors = captureNetworkErrors ? networkBuffer.getEntries() : [];
-    breadcrumbs = captureBreadcrumbs ? breadcrumbBuffer.getEntries() : [];
+    const diag = getMergedDiagnostics();
+    if (!hasDraft() && !minimized) {
+      envInfo = collectEnvironmentInfo();
+    }
+    consoleErrors = diag.nextConsole;
+    networkErrors = diag.nextNetwork;
+    breadcrumbs = diag.nextBreadcrumbs;
     errorMsg = null;
     submitResult = null;
     confirmDiscard = false;
     copiedRef = false;
+    minimized = false;
     isOpen = true;
     render();
     setTimeout(() => {
@@ -271,12 +404,33 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     }, 30);
   };
 
+  const minimizeForCapture = () => {
+    const diag = getMergedDiagnostics();
+    consoleErrors = diag.nextConsole;
+    networkErrors = diag.nextNetwork;
+    breadcrumbs = diag.nextBreadcrumbs;
+    confirmDiscard = false;
+    editingShotId = null;
+    selectingArea = false;
+    isOpen = false;
+    minimized = true;
+    void persistDraftNow(true);
+    showBarFeedback('Navigate to another page, then click Capture.', false);
+    render();
+  };
+
   const closeImmediately = () => {
     isOpen = false;
+    minimized = false;
     selectingArea = false;
     editingShotId = null;
     confirmDiscard = false;
     render();
+  };
+
+  const discardDraft = () => {
+    resetForm();
+    closeImmediately();
   };
 
   const requestClose = () => {
@@ -286,6 +440,47 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       return;
     }
     closeImmediately();
+  };
+
+  const addScreenshotWithContext = (
+    rawShot: ScreenshotItem,
+    openInEditor = false,
+    fromBar = false,
+  ) => {
+    if (screenshots.length >= maxShots) {
+      const msg = fromBar
+        ? `Maximum of ${maxShots} screenshots reached.`
+        : `You can attach up to ${maxShots} screenshots.`;
+      if (fromBar) showBarFeedback(msg, false);
+      else errorMsg = msg;
+      return;
+    }
+    const diag = getMergedDiagnostics();
+    const contextual = attachScreenshotContext(rawShot, {
+      stepIndex: diag.nextBreadcrumbs.length,
+    });
+    consoleErrors = diag.nextConsole;
+    networkErrors = diag.nextNetwork;
+    breadcrumbs = diag.nextBreadcrumbs;
+    screenshots = [...screenshots, contextual];
+    void persistDraftNow(fromBar ? true : minimized);
+    if (fromBar) {
+      showBarFeedback(`Screenshot ${screenshots.length}/${maxShots} saved.`);
+    } else if (openInEditor) {
+      editingShotId = contextual.id;
+    }
+  };
+
+  const moveScreenshot = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= screenshots.length) return;
+    const next = [...screenshots];
+    const [item] = next.splice(index, 1);
+    if (!item) return;
+    next.splice(target, 0, item);
+    screenshots = next;
+    scheduleSaveDraft();
+    render();
   };
 
   const setCollapsedPersisted = (next: boolean) => {
@@ -308,13 +503,13 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
   const handleFiles = async (files: FileList | File[]) => {
     errorMsg = null;
     for (const file of Array.from(files)) {
-      if (screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS) {
-        errorMsg = `Maximum of ${BUGDROP_CONSTANTS.MAX_SCREENSHOTS} screenshots reached.`;
+      if (screenshots.length >= maxShots) {
+        errorMsg = `Maximum of ${maxShots} screenshots reached.`;
         break;
       }
       try {
         const shot = await fileToScreenshot(file);
-        screenshots = [...screenshots, shot];
+        addScreenshotWithContext(shot, false, false);
       } catch (err) {
         errorMsg = err instanceof Error ? err.message : 'Could not load that image file.';
       }
@@ -322,8 +517,165 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     render();
   };
 
+  const renderCaptureBar = () => {
+    if (!minimized || isOpen || selectingArea || capturing) return;
+
+    if (captureToast) {
+      mount.appendChild(
+        el('div', {
+          className: 'bd-capture-toast',
+          role: 'status',
+          'aria-live': 'polite',
+          textContent: captureToast,
+        }),
+      );
+    }
+
+    const handle = el('span', { className: 'bd-capture-handle', 'aria-hidden': 'true', title: 'Drag to move' }, [
+      svgFromMarkup(
+        '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.2"/><circle cx="7.5" cy="2.5" r="1.2"/><circle cx="2.5" cy="7" r="1.2"/><circle cx="7.5" cy="7" r="1.2"/><circle cx="2.5" cy="11.5" r="1.2"/><circle cx="7.5" cy="11.5" r="1.2"/></svg>',
+      ),
+    ]);
+
+    const countBadge = el('span', {
+      className: 'bd-capture-count',
+      title: 'Attached screenshots',
+      textContent: `${screenshots.length}/${maxShots}`,
+    });
+
+    const maxReached = screenshots.length >= maxShots;
+    const capBtn = el('button', {
+      type: 'button',
+      className: 'bd-capture-btn',
+      disabled: capturing || maxReached,
+      textContent: 'Capture Page',
+    });
+    capBtn.addEventListener('click', async () => {
+      if (screenshots.length >= maxShots) {
+        showBarFeedback(`Maximum of ${maxShots} screenshots reached.`, false);
+        render();
+        return;
+      }
+      captureSource = 'bar';
+      minimized = false;
+      capturing = true;
+      render();
+      try {
+        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+        const shot = await captureDomScreenshot();
+        addScreenshotWithContext(shot, false, true);
+      } catch {
+        showBarFeedback('Could not capture this page automatically. Try "Screen" or upload an image.', false);
+      } finally {
+        capturing = false;
+        minimized = true;
+        render();
+      }
+    });
+
+    const areaBtn = el('button', {
+      type: 'button',
+      className: 'bd-capture-btn',
+      disabled: capturing || maxReached,
+      textContent: 'Select Area',
+    });
+    areaBtn.addEventListener('click', () => {
+      if (screenshots.length >= maxShots) {
+        showBarFeedback(`Maximum of ${maxShots} screenshots reached.`, false);
+        render();
+        return;
+      }
+      captureSource = 'bar';
+      minimized = false;
+      selectingArea = true;
+      render();
+    });
+
+    const resumeBtn = el('button', {
+      type: 'button',
+      className: 'bd-capture-btn bd-capture-btn--primary',
+      textContent: 'Back to report',
+    });
+    resumeBtn.addEventListener('click', openWidget);
+
+    const discardBtn = el('button', {
+      type: 'button',
+      className: 'bd-capture-btn bd-capture-btn--icon',
+      'aria-label': 'Discard draft',
+      title: 'Discard draft',
+      textContent: '✕',
+    });
+    discardBtn.addEventListener('click', discardDraft);
+
+    const bar = el(
+      'div',
+      {
+        className: `bd-capture-bar${captureBarFlash ? ' bd-capture-bar--flash' : ''}`,
+        role: 'region',
+        'aria-label': 'Multi-page capture toolbar',
+      },
+      [handle, countBadge, capBtn, areaBtn, resumeBtn, discardBtn],
+    );
+
+    if (captureBarPos) {
+      bar.style.left = `${captureBarPos.x}px`;
+      bar.style.top = `${captureBarPos.y}px`;
+      bar.style.bottom = 'auto';
+      bar.style.transform = 'none';
+    }
+
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('button')) return;
+      const rect = bar.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const originX = rect.left;
+      const originY = rect.top;
+      const pointerId = e.pointerId;
+      let moved = false;
+
+      const onMove = (me: PointerEvent) => {
+        if (me.pointerId !== pointerId) return;
+        const dx = me.clientX - startX;
+        const dy = me.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        moved = true;
+        bar.setAttribute('data-dragging', 'true');
+        const nextX = Math.max(8, Math.min(window.innerWidth - (bar.offsetWidth || 320) - 8, originX + dx));
+        const nextY = Math.max(8, Math.min(window.innerHeight - (bar.offsetHeight || 42) - 8, originY + dy));
+        captureBarPos = { x: nextX, y: nextY };
+        bar.style.left = `${nextX}px`;
+        bar.style.top = `${nextY}px`;
+        bar.style.bottom = 'auto';
+        bar.style.transform = 'none';
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        cleanupBarDragListeners = null;
+      };
+
+      const onUp = (ue: PointerEvent) => {
+        if (ue.pointerId !== pointerId) return;
+        cleanup();
+        bar.removeAttribute('data-dragging');
+      };
+
+      cleanupBarDragListeners?.();
+      cleanupBarDragListeners = cleanup;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+
+    mount.appendChild(bar);
+  };
+
   const renderTrigger = () => {
-    if (hideTrigger || isOpen || selectingArea) return;
+    if (hideTrigger || isOpen || minimized || selectingArea || capturing) return;
 
     const dockedSide = getDockedSide();
     if (collapsed) {
@@ -604,6 +956,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     titleInput.value = title;
     titleInput.addEventListener('input', () => {
       title = titleInput.value;
+      scheduleSaveDraft();
     });
 
     const descInput = el('textarea', {
@@ -617,6 +970,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     descInput.value = description;
     descInput.addEventListener('input', () => {
       description = descInput.value;
+      scheduleSaveDraft();
     });
 
     const catGroup = el('div', { className: 'bd-chips', role: 'radiogroup', 'aria-label': 'Category' });
@@ -630,6 +984,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       });
       btn.addEventListener('click', () => {
         category = c.value;
+        scheduleSaveDraft();
         render();
       });
       catGroup.appendChild(btn);
@@ -684,6 +1039,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     nameInput.value = reporterName;
     nameInput.addEventListener('input', () => {
       reporterName = nameInput.value;
+      scheduleSaveDraft();
     });
     const emailInput = el('input', {
       id: 'bd-email',
@@ -694,6 +1050,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     emailInput.value = reporterEmail;
     emailInput.addEventListener('input', () => {
       reporterEmail = emailInput.value;
+      scheduleSaveDraft();
     });
     body.appendChild(
       el('div', { className: 'bd-row' }, [
@@ -728,7 +1085,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       if (e.dataTransfer?.files?.length) void handleFiles(e.dataTransfer.files);
     });
 
-    const maxReached = screenshots.length >= BUGDROP_CONSTANTS.MAX_SCREENSHOTS;
+    const maxReached = screenshots.length >= maxShots;
     const fileInput = el('input', {
       type: 'file',
       accept: 'image/png,image/jpeg,image/webp',
@@ -749,6 +1106,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       textContent: capturing ? 'Capturing…' : 'Capture Page',
     });
     captureBtn.addEventListener('click', async () => {
+      captureSource = 'modal';
       errorMsg = null;
       isOpen = false;
       capturing = true;
@@ -756,8 +1114,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       try {
         await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
         const shot = await captureDomScreenshot();
-        screenshots = [...screenshots, shot];
-        editingShotId = shot.id;
+        addScreenshotWithContext(shot, true, false);
       } catch {
         errorMsg = 'Could not capture this page automatically. Try "Screen" or upload an image.';
       } finally {
@@ -774,6 +1131,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       textContent: 'Select Area',
     });
     areaBtn.addEventListener('click', () => {
+      captureSource = 'modal';
       errorMsg = null;
       isOpen = false;
       selectingArea = true;
@@ -793,10 +1151,9 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       render();
       try {
         const shot = await captureScreenScreenshot();
-        screenshots = [...screenshots, shot];
-        editingShotId = shot.id;
-      } catch {
-        errorMsg = 'Screen capture was cancelled or is not available in this browser.';
+        addScreenshotWithContext(shot, true, false);
+      } catch (err) {
+        errorMsg = formatScreenCaptureError(err);
       } finally {
         capturing = false;
         isOpen = true;
@@ -812,18 +1169,35 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     });
     uploadBtn.addEventListener('click', () => fileInput.click());
 
+    const multiPageBtn = el('button', {
+      type: 'button',
+      className: 'bd-btn bd-btn--sm',
+      disabled: capturing || maxReached,
+      textContent: 'Capture another page',
+      title: 'Minimize report to navigate to another page and capture more screenshots',
+    });
+    multiPageBtn.addEventListener('click', minimizeForCapture);
+
     dropzone.append(
-      el('div', { className: 'bd-shot-actions' }, [captureBtn, areaBtn, screenBtn, uploadBtn, fileInput]),
+      el('div', { className: 'bd-shot-actions' }, [
+        captureBtn,
+        areaBtn,
+        screenBtn,
+        uploadBtn,
+        multiPageBtn,
+        fileInput,
+      ]),
       el('p', {
         className: 'bd-dropzone-hint',
-        textContent: 'Drag & drop an image here or press Ctrl+V to paste a screenshot.',
+        textContent:
+          'Drag & drop, press Ctrl+V to paste, or click "Capture another page" to keep this draft while navigating.',
       }),
     );
 
     if (screenshots.length > 0) {
       const grid = el('div', { className: 'bd-shot-grid' });
       grid.style.marginTop = '10px';
-      for (const shot of screenshots) {
+      screenshots.forEach((shot, idx) => {
         const annotateBtn = el('button', {
           type: 'button',
           className: 'bd-shot-mini-btn',
@@ -841,15 +1215,72 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         });
         removeBtn.addEventListener('click', () => {
           screenshots = screenshots.filter((s) => s.id !== shot.id);
+          scheduleSaveDraft();
           render();
         });
+
+        let reorderGroup: HTMLElement | null = null;
+        if (screenshots.length > 1) {
+          const leftBtn = el('button', {
+            type: 'button',
+            className: 'bd-shot-mini-btn',
+            'aria-label': `Move screenshot ${idx + 1} earlier`,
+            disabled: idx === 0,
+            textContent: '←',
+          });
+          leftBtn.addEventListener('click', () => moveScreenshot(idx, -1));
+          const rightBtn = el('button', {
+            type: 'button',
+            className: 'bd-shot-mini-btn',
+            'aria-label': `Move screenshot ${idx + 1} later`,
+            disabled: idx === screenshots.length - 1,
+            textContent: '→',
+          });
+          rightBtn.addEventListener('click', () => moveScreenshot(idx, 1));
+          reorderGroup = el('div', { className: 'bd-shot-reorder' }, [leftBtn, rightBtn]);
+        }
+
+        const captionInput = el('input', {
+          type: 'text',
+          className: 'bd-shot-caption',
+          maxlength: BUGDROP_CONSTANTS.MAX_SCREENSHOT_CAPTION_LENGTH,
+          placeholder: 'Add short note (optional)',
+          'aria-label': `Caption for screenshot ${idx + 1}`,
+        });
+        captionInput.value = shot.caption ?? '';
+        captionInput.addEventListener('input', () => {
+          screenshots = screenshots.map((s) =>
+            s.id === shot.id ? { ...s, caption: captionInput.value } : s,
+          );
+          scheduleSaveDraft();
+        });
+
+        const pathEl = shot.pagePath
+          ? el('span', {
+              className: 'bd-shot-path',
+              title: shot.pageUrl || shot.pagePath,
+              textContent:
+                shot.pagePath +
+                (typeof shot.stepIndex === 'number' && shot.stepIndex > 0
+                  ? ` · step ${shot.stepIndex}`
+                  : ''),
+            })
+          : null;
+
         grid.appendChild(
-          el('div', { className: 'bd-shot-card' }, [
-            el('img', { src: shot.dataUrl, alt: shot.filename }),
-            el('div', { className: 'bd-shot-overlay' }, [annotateBtn, removeBtn]),
+          el('div', { className: 'bd-shot-item' }, [
+            el('div', { className: 'bd-shot-card' }, [
+              el('img', { src: shot.dataUrl, alt: shot.caption || shot.filename }),
+              el('div', { className: 'bd-shot-top' }, [
+                el('span', { className: 'bd-shot-index', textContent: `#${idx + 1}` }),
+                reorderGroup,
+              ]),
+              el('div', { className: 'bd-shot-overlay' }, [annotateBtn, removeBtn]),
+            ]),
+            el('div', { className: 'bd-shot-meta' }, [pathEl, captionInput]),
           ]),
         );
-      }
+      });
       dropzone.appendChild(grid);
     }
 
@@ -859,7 +1290,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
           'Screenshots ',
           el('span', {
             className: 'bd-optional',
-            textContent: `(${screenshots.length}/${BUGDROP_CONSTANTS.MAX_SCREENSHOTS})`,
+            textContent: `(${screenshots.length}/${maxShots})`,
           }),
         ]),
         dropzone,
@@ -914,6 +1345,12 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         confirmDiscard = false;
         render();
       });
+      const saveDraftBtn = el('button', {
+        type: 'button',
+        className: 'bd-btn bd-btn--sm',
+        textContent: 'Keep as draft',
+      });
+      saveDraftBtn.addEventListener('click', minimizeForCapture);
       const discardBtn = el('button', {
         type: 'button',
         className: 'bd-btn bd-btn--sm',
@@ -921,14 +1358,14 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
       });
       discardBtn.style.color = 'var(--bd-danger)';
       discardBtn.style.borderColor = 'var(--bd-danger)';
-      discardBtn.addEventListener('click', () => {
-        resetForm();
-        closeImmediately();
-      });
+      discardBtn.addEventListener('click', discardDraft);
       form.appendChild(
         el('div', { className: 'bd-draft-bar', role: 'alertdialog', 'aria-label': 'Discard draft confirmation' }, [
-          el('span', {}, [el('strong', { textContent: 'Discard this draft?' }), ' Your message will be cleared.']),
-          el('div', { className: 'bd-editor-group' }, [keepBtn, discardBtn]),
+          el('span', {}, [
+            el('strong', { textContent: 'Discard this draft?' }),
+            ' Keep it minimized to capture another page, or clear it.',
+          ]),
+          el('div', { className: 'bd-editor-group' }, [keepBtn, saveDraftBtn, discardBtn]),
         ]),
       );
     }
@@ -985,6 +1422,7 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         const turnstileToken = options.getTurnstileToken
           ? await options.getTurnstileToken()
           : undefined;
+        const diag = getMergedDiagnostics();
         const result = await client.submitReport({
           title: title.trim(),
           description: description.trim(),
@@ -995,9 +1433,9 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
               ? { name: reporterName.trim() || undefined, email: reporterEmail.trim() || undefined }
               : undefined,
           environment: envInfo,
-          consoleErrors,
-          networkErrors,
-          breadcrumbs,
+          consoleErrors: diag.nextConsole,
+          networkErrors: diag.nextNetwork,
+          breadcrumbs: diag.nextBreadcrumbs,
           screenshots,
           honeypot: honeypot || undefined,
           turnstileToken,
@@ -1029,16 +1467,19 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     }
     host.style.display = '';
     renderTrigger();
+    renderCaptureBar();
 
     if (selectingArea) {
       mount.appendChild(
         createAreaSelector({
           onCancel: () => {
             selectingArea = false;
-            isOpen = true;
+            if (captureSource === 'bar') minimized = true;
+            else isOpen = true;
             render();
           },
           onSelect: async (rect) => {
+            const fromBar = captureSource === 'bar';
             selectingArea = false;
             capturing = true;
             errorMsg = null;
@@ -1056,13 +1497,15 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
                 width: rect.width * scaleX,
                 height: rect.height * scaleY,
               });
-              screenshots = [...screenshots, cropped];
-              editingShotId = cropped.id;
+              addScreenshotWithContext(cropped, !fromBar, fromBar);
             } catch {
-              errorMsg = 'Could not capture the selected area. Try "Screen" or upload an image.';
+              const msg = 'Could not capture the selected area. Try "Screen" or upload an image.';
+              if (fromBar) showBarFeedback(msg, false);
+              else errorMsg = msg;
             } finally {
               capturing = false;
-              isOpen = true;
+              if (fromBar) minimized = true;
+              else isOpen = true;
               render();
             }
           },
@@ -1083,9 +1526,21 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
             },
             onSave: (updated) => {
               screenshots = screenshots.map((s) =>
-                s.id === targetShot.id ? { ...updated, id: targetShot.id } : s,
+                s.id === targetShot.id
+                  ? {
+                      ...s,
+                      ...updated,
+                      id: targetShot.id,
+                      capturedAt: s.capturedAt,
+                      pageUrl: s.pageUrl,
+                      pagePath: s.pagePath,
+                      caption: s.caption,
+                      stepIndex: s.stepIndex,
+                    }
+                  : s,
               );
               editingShotId = null;
+              scheduleSaveDraft();
               render();
             },
           }),
@@ -1109,7 +1564,8 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
     } else if (e.key === 'Escape') {
       if (selectingArea) {
         selectingArea = false;
-        isOpen = true;
+        if (captureSource === 'bar') minimized = true;
+        else isOpen = true;
         render();
       } else if (editingShotId) {
         editingShotId = null;
@@ -1141,6 +1597,40 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
 
   render();
 
+  void purgeStaleDrafts();
+  void loadDraft(options.projectKey).then(async (draft) => {
+    if (destroyed) return;
+    if (
+      draft &&
+      (draft.minimized ||
+        draft.title.trim().length > 0 ||
+        draft.description.trim().length > 0 ||
+        draft.screenshots.length > 0)
+    ) {
+      const restoredShots = await hydrateDraftScreenshots(draft.screenshots);
+      if (destroyed) return;
+      draftId = draft.id;
+      title = draft.title;
+      description = draft.description;
+      category = draft.category;
+      severity = draft.severity;
+      reporterName = draft.reporterName;
+      reporterEmail = draft.reporterEmail;
+      envInfo = draft.envInfo;
+      baseConsoleErrors = draft.consoleErrors ?? [];
+      baseNetworkErrors = draft.networkErrors ?? [];
+      baseBreadcrumbs = draft.breadcrumbs ?? [];
+      consoleErrors = draft.consoleErrors ?? [];
+      networkErrors = draft.networkErrors ?? [];
+      breadcrumbs = draft.breadcrumbs ?? [];
+      screenshots = restoredShots;
+      isOpen = false;
+      minimized = true;
+      render();
+    }
+    draftLoaded = true;
+  });
+
   return {
     open: openWidget,
     close: closeImmediately,
@@ -1157,7 +1647,12 @@ export function initBugDrop(options: BugDropVanillaOptions): BugDropInstance {
         breadcrumbs: captureBreadcrumbs ? breadcrumbBuffer.getEntries() : undefined,
       }),
     destroy: () => {
+      destroyed = true;
+      if (saveTimer) clearTimeout(saveTimer);
+      if (toastTimer) clearTimeout(toastTimer);
+      if (flashTimer) clearTimeout(flashTimer);
       cleanupDragListeners?.();
+      cleanupBarDragListeners?.();
       window.removeEventListener('keydown', onKeyDown);
       if (excludePaths && excludePaths.length > 0 && typeof history !== 'undefined') {
         if (origPushState) history.pushState = origPushState;

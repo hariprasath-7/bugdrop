@@ -1,4 +1,5 @@
 import { collectEnvironmentInfo } from './diagnostics';
+import { buildScreenshotContextMetadata } from './draftStore';
 import {
   BUGDROP_CONSTANTS,
   type BugCategory,
@@ -42,6 +43,8 @@ export class BugDropClient {
     payload: Omit<BugDropReportPayload, 'projectKey'>,
   ): Promise<BugDropSubmitResult> {
     const url = `${this.endpoint}/v1/reports`;
+    const screenshots = payload.screenshots ?? [];
+    const metadata = buildScreenshotContextMetadata(screenshots, payload.metadata);
     const fullPayload = {
       projectKey: this.projectKey,
       title: payload.title,
@@ -55,10 +58,9 @@ export class BugDropClient {
       breadcrumbs: payload.breadcrumbs ?? [],
       honeypot: payload.honeypot,
       turnstileToken: payload.turnstileToken,
-      metadata: payload.metadata,
+      metadata,
     };
 
-    const screenshots = payload.screenshots ?? [];
     const fetchFn = this.fetchImpl;
     let res: Response;
 

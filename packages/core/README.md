@@ -48,10 +48,11 @@ uninstall();
 
 - **Client:** `BugDropClient` (incl. `reportError()`), `BugDropApiError`
 - **Diagnostics:** `collectEnvironmentInfo`, `ConsoleErrorBuffer`, `NetworkErrorBuffer`, `BreadcrumbBuffer`, `redactUrl`, `matchesExcludePath`
-- **Screenshots:** `captureDomScreenshot`, `captureScreenScreenshot`, `cropScreenshot`, `fileToScreenshot`, `dataUrlToScreenshot`, `compressCanvasToScreenshot`
+- **Screenshots:** `captureDomScreenshot`, `captureScreenScreenshot`, `formatScreenCaptureError`, `cropScreenshot`, `fileToScreenshot`, `dataUrlToScreenshot`, `compressCanvasToScreenshot`
+- **Multi-page Drafts & Context:** `saveDraft`, `loadDraft`, `clearDraft`, `purgeStaleDrafts`, `createDraftId`, `hydrateDraftScreenshots`, `dehydrateScreenshots`, `attachScreenshotContext`, `buildScreenshotContextMetadata`, `resolveMaxScreenshots`
 - **Annotations:** `renderAnnotationsOnCanvas`, `flattenAnnotationsToScreenshot`, `normalizeRect`
 - **Styles:** `BUGDROP_SHADOW_CSS`
-- **Constants & Types:** `BUGDROP_CONSTANTS` (`MAX_SCREENSHOTS: 3`, `MAX_IMAGE_WIDTH: 1440`, `MAX_IMAGE_BYTES: 2 MB`), plus all TypeScript interfaces.
+- **Constants & Types:** `BUGDROP_CONSTANTS` (`MAX_SCREENSHOTS: 6`, `MAX_IMAGE_WIDTH: 1440`, `MAX_IMAGE_BYTES: 2 MB`), `BUGDROP_DRAFT_TTL_MS` (24h), plus all TypeScript interfaces.
 
 ## Full Documentation
 
