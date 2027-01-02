@@ -46,7 +46,7 @@ uninstall();
 
 ## Exports
 
-- **Client:** `BugDropClient` (incl. `reportError()`), `BugDropApiError`
+- **Client:** `BugDropClient` (incl. `reportError()`), `BugDropApiError`, `extractValidationErrorFields`, `formatBugDropValidationError`
 - **Diagnostics:** `collectEnvironmentInfo`, `ConsoleErrorBuffer`, `NetworkErrorBuffer`, `BreadcrumbBuffer`, `redactUrl`, `matchesExcludePath`
 - **Screenshots:** `captureDomScreenshot`, `captureScreenScreenshot`, `formatScreenCaptureError`, `cropScreenshot`, `fileToScreenshot`, `dataUrlToScreenshot`, `compressCanvasToScreenshot`
 - **Multi-page Drafts & Context:** `saveDraft`, `loadDraft`, `clearDraft`, `purgeStaleDrafts`, `createDraftId`, `hydrateDraftScreenshots`, `dehydrateScreenshots`, `attachScreenshotContext`, `buildScreenshotContextMetadata`, `resolveMaxScreenshots`
@@ -59,7 +59,7 @@ uninstall();
 BugDrop supports capturing screenshots across multiple pages (Home → Dashboard, etc.) in a single report:
 
 - **Draft storage:** `saveDraft` / `loadDraft` / `clearDraft` store tab-scoped metadata in `sessionStorage` and screenshot `Blob`s in `IndexedDB` (with an in-memory fallback for restricted environments). Call `purgeStaleDrafts` on init to clean up records older than `BUGDROP_DRAFT_TTL_MS` (24 hours).
-- **Per-screenshot context:** `attachScreenshotContext` records `capturedAt`, redacted `pageUrl`, `pagePath`, optional `caption`, and `stepIndex`. `BugDropClient.submitReport()` automatically calls `buildScreenshotContextMetadata()` to pack those details into compact, truncated JSON in `metadata.screenshotContext` for backward compatibility with `bugdrop-server`.
+- **Per-screenshot context:** `attachScreenshotContext` records `capturedAt`, redacted `pageUrl`, `pagePath`, optional `caption`, and `stepIndex`. `BugDropClient.submitReport()` automatically calls `buildScreenshotContextMetadata()` to pack those details into compact, truncated JSON in `metadata.screenshotContext` (up to `4000` chars on `bugdrop-server`, which renders `caption`, `pagePath`, and `capturedAt` beneath each screenshot and omits it from `Custom Metadata`).
 - **Configurable limit:** `resolveMaxScreenshots(limit)` defaults to `BUGDROP_CONSTANTS.MAX_SCREENSHOTS` (`6`) and clamps custom values to `1–20`.
 
 ## Full Documentation

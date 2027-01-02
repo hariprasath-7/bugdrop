@@ -153,7 +153,7 @@ Need a screenshot from **Home** *and* another from **Dashboard** in the **same r
 
 > **Still seeing `Screenshots (1/3)` or no `Capture another page` button?** Upgrade your app:
 > `npm install @bugdrop-js/react@0.4.0` (or `npm install @bugdrop-js/vanilla@0.3.0`).
-> Each screenshot's redacted `pagePath`, `pageUrl`, `caption`, `capturedAt`, and `stepIndex` are sent via `metadata.screenshotContext` for backward compatibility with `bugdrop-server`.
+> Each screenshot's redacted `pagePath`, `pageUrl`, `caption`, `capturedAt`, and `stepIndex` are sent via `metadata.screenshotContext` (up to `4000` characters on `bugdrop-server`, which renders `caption`, `pagePath`, and `capturedAt` cleanly under each screenshot and omits it from `Custom Metadata`).
 
 ---
 
@@ -176,7 +176,7 @@ Need a screenshot from **Home** *and* another from **Dashboard** in the **same r
   - 1-tap **Category** chips (`Bug`, `Visual`, `Slow`, `Idea`, `Other`) and optional **Severity** chips.
   - **Discard-draft guard**: closing with typed text or screenshots asks *"Discard this draft?"* before clearing.
   - **Instant cleanup**: form and screenshots are wiped immediately on submit so the next report starts completely fresh.
-  - **Friendly plain-English errors** for offline, `403`, `413`, `429`, and `5xx` responses.
+  - **Friendly plain-English errors** for offline, `400` (includes failing field names + logs `details` to `console.warn`), `403`, `413`, `429`, and `5xx` responses.
   - Auto-captures page URL, browser, OS, viewport, `console.error` / unhandled rejections, **failed `fetch`/XHR requests** (status `>= 400` or network error; secret query params redacted, never bodies/headers), and **safe user breadcrumbs** (last 25 route changes & clicks, never input values).
   - Built-in `enabled` / `excludePaths` route guards, React `<BugDropErrorBoundary />`, and programmatic `reportError()`.
 
@@ -389,6 +389,7 @@ Optional: manage projects without editing env vars using [`bugdrop-dashboard`](h
 
 ## Troubleshooting
 
+- **`Invalid report payload` (HTTP 400)** → Check the failing field name(s) shown in parentheses (e.g. `(check: metadata)`) and the `details` object logged via `console.warn`. Older self-hosted `bugdrop-server` instances enforce a `500`-char limit on all `metadata` strings and a `3`-screenshot cap — upgrade `bugdrop-server` to support `metadata.screenshotContext` up to `4000` chars, `6` screenshots, and `14 MB` total upload size.
 - **`Unknown projectKey "..."` (HTTP 404)** → The project is not registered on the server yet. Never invent or reuse a placeholder key — open the pre-filled `setupUrl` logged in your browser console (`[BugDrop] ... Authorize here: ...`) or register it at [bugdrop-dashboard.vercel.app](https://bugdrop-dashboard.vercel.app) (**+ New Project**), and add your exact origin to `allowedOrigins`.
 - **`This site is not allowed to send reports right now` (HTTP 403)** → Your site's exact origin (scheme + host + port, no trailing slash) is missing from `allowedOrigins`. Open the pre-filled `setupUrl` logged in your browser console to click **Approve origin** in the Dashboard.
 - **`Could not reach the feedback service` / `Failed to fetch`** → Confirm `https://<server>/health` returns `"status": "ok"` and your `endpoint` URL has no typo or trailing slash.
