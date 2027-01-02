@@ -9,6 +9,8 @@ import {
   clearDraft,
   collectEnvironmentInfo,
   ConsoleErrorBuffer,
+  extractValidationErrorFields,
+  formatBugDropValidationError,
   formatScreenCaptureError,
   loadDraft,
   matchesExcludePath,
@@ -358,5 +360,28 @@ describe('multi-page draft store and screenshot context', () => {
       Object.defineProperty(window, 'isSecureContext', { value: origSecure, configurable: true });
       Object.defineProperty(navigator, 'mediaDevices', { value: origMedia, configurable: true });
     }
+  });
+});
+
+describe('validation error formatting helpers', () => {
+  it('extracts failing field names from Zod flattened details', () => {
+    const details = {
+      formErrors: [],
+      fieldErrors: {
+        metadata: ['String must contain at most 500 character(s)'],
+        title: ['Too small'],
+        empty: [],
+      },
+    };
+    expect(extractValidationErrorFields(details)).toEqual(['metadata', 'title']);
+    expect(extractValidationErrorFields(null)).toEqual([]);
+
+    const apiErr = new BugDropApiError('Invalid report payload', 400, details);
+    expect(formatBugDropValidationError(apiErr)).toBe(
+      'Invalid report payload (check: metadata, title)',
+    );
+
+    const noDetailsErr = new BugDropApiError('Invalid report payload', 400);
+    expect(formatBugDropValidationError(noDetailsErr)).toBe('Invalid report payload');
   });
 });

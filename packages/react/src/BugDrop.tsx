@@ -27,6 +27,7 @@ import {
   cropScreenshot,
   dehydrateScreenshots,
   fileToScreenshot,
+  formatBugDropValidationError,
   formatScreenCaptureError,
   hydrateDraftScreenshots,
   loadDraft,
@@ -142,6 +143,9 @@ function formatFriendlyError(err: unknown): string {
     if (err.status >= 500) {
       return 'We could not send your report right now. Please try again in a moment.';
     }
+    if (err.status === 400) {
+      return formatBugDropValidationError(err);
+    }
     return err.message;
   }
   if (err instanceof TypeError) {
@@ -151,6 +155,10 @@ function formatFriendlyError(err: unknown): string {
 }
 
 function logSetupHint(err: unknown): void {
+  if (err instanceof BugDropApiError && err.status === 400 && err.details) {
+    console.warn('[BugDrop] Validation failed:', err.message, err.details);
+    return;
+  }
   if (
     err instanceof BugDropApiError &&
     (err.status === 403 || err.status === 404) &&

@@ -26,6 +26,25 @@ export class BugDropApiError extends Error {
   }
 }
 
+export function extractValidationErrorFields(details: unknown): string[] {
+  if (!details || typeof details !== 'object') return [];
+  const { fieldErrors } = details as { fieldErrors?: unknown };
+  if (!fieldErrors || typeof fieldErrors !== 'object') return [];
+  const fields: string[] = [];
+  for (const [key, value] of Object.entries(fieldErrors as Record<string, unknown>)) {
+    if (Array.isArray(value) && value.length > 0) {
+      fields.push(key);
+    }
+  }
+  return fields;
+}
+
+export function formatBugDropValidationError(err: BugDropApiError): string {
+  const fields = extractValidationErrorFields(err.details);
+  if (fields.length === 0) return err.message;
+  return `${err.message} (check: ${fields.join(', ')})`;
+}
+
 export class BugDropClient {
   private readonly endpoint: string;
   private readonly projectKey: string;

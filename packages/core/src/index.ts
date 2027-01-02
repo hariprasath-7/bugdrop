@@ -40,7 +40,12 @@ export {
   NetworkErrorBuffer,
   redactUrl,
 } from './diagnostics';
-export { BugDropApiError, BugDropClient } from './client';
+export {
+  BugDropApiError,
+  BugDropClient,
+  extractValidationErrorFields,
+  formatBugDropValidationError,
+} from './client';
 export {
   blobToDataUrl,
   canvasToBlob,
